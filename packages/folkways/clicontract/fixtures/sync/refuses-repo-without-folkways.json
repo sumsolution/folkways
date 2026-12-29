@@ -1,0 +1,33 @@
+{
+  "description": "#81: sync in a git repo with no folkways.yaml and no manifest writes nothing and points at the brain repo",
+  "steps": [
+    {
+      "files": {
+        "README.md": "# web-app\n",
+        "src/main.txt": "app code\n",
+        ".claude/settings.json": "{}\n"
+      },
+      "git": [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "app repo"]]
+    },
+    {
+      "args": ["sync"],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "folkways: ${TEAM} isn't a brain repo: it has no folkways.yaml and no .folkways/manifest.json. Nothing was written.\nRun sync in your brain repo, or create one with 'folkways init <path>'.\n",
+        "unchanged": true,
+        "files": { ".folkways": null, ".claude/skills": null },
+        "git": [{ "args": ["status", "--porcelain", "--ignored"], "stdout": "" }]
+      }
+    },
+    {
+      "args": ["sync"],
+      "cwd": "src",
+      "expect": { "exit": 1, "stdout": "", "stderr": "re:^folkways: ${TEAM} isn't a brain repo", "unchanged": true }
+    },
+    {
+      "args": ["sync", "--force"],
+      "expect": { "exit": 1, "stdout": "", "stderr": "re:^folkways: ${TEAM} isn't a brain repo", "unchanged": true }
+    }
+  ]
+}

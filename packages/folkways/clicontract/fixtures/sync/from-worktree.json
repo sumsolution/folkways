@@ -1,0 +1,34 @@
+{
+  "description": "#81: sync works in a worktree of a brain repo, and refuses in a worktree of a repo that isn't one",
+  "steps": [
+    { "args": ["init", "${TEAM}"] },
+    { "git": [["worktree", "add", "-q", "-b", "topic", "${ROOT}/wt"]] },
+    {
+      "args": ["sync"],
+      "cwd": "${ROOT}/wt/knowledge",
+      "expect": {
+        "stdout": "Synced folkways ${VERSION}. Review with git status, then commit.\n",
+        "stderr": "",
+        "git": [{ "args": ["-C", "${ROOT}/wt", "status", "--porcelain"], "stdout": "" }]
+      }
+    },
+    {
+      "git": [
+        ["checkout", "-q", "--orphan", "app"],
+        ["rm", "-rfq", "."],
+        ["commit", "-q", "--allow-empty", "-m", "app"],
+        ["worktree", "add", "-q", "-b", "app-topic", "${ROOT}/app-wt"]
+      ]
+    },
+    {
+      "args": ["sync"],
+      "cwd": "${ROOT}/app-wt",
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "re:^folkways: ${ROOT}/app-wt isn't a brain repo",
+        "git": [{ "args": ["-C", "${ROOT}/app-wt", "status", "--porcelain", "--ignored"], "stdout": "" }]
+      }
+    }
+  ]
+}
