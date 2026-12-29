@@ -72,7 +72,8 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
    working). An app repo carries `.folkways/repo.yaml` with `kind: app`. A repo with neither has kind `none`. When
    both exist, `repo.yaml` wins, so a stray `folkways.yaml` can't turn the gate off; session start and `doctor`
    report it, and a first sync refuses a repo that has one. `brain` is the only valid `kind` in `folkways.yaml`:
-   sync and `doctor` report any other value, and hooks never read it as a brain.
+   sync and `doctor` report any other value, and hooks never read it as a brain. A repo that the team repo in use
+   lists in `repos[]` is gated as `app` even before its first sync, whatever files it has.
 2. **Run sync in the app repo.** `folkways sync` run in an app repo finds the team repo (rule 4) and writes the
    same files as today plus `.folkways/repo.yaml`. The first sync names the team repo:
    `folkways sync --team-repo <path>`. `repo.yaml` then records the team repo's `origin` URL and its name (the last
@@ -114,8 +115,8 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
      - `adr`: `targets`, `repo_path`, `reviewers.min`, `reviewers.outside_team`
      - `repos[]`: `name`, `url` and `default_branch` of the app repo's own entry
 
-     Member names, GitHub handles, tracker and docs links, chat channels and the team's other repos stay out. So
-     does any key added later, until someone adds it to this list.
+     Member names, GitHub handles, tracker and docs links, chat channels and the team's other repos stay out of
+     `repo.yaml`. So does any key added later, until someone adds it to this list.
 
    Either copy holds values, not comments, and HTTPS URLs lose any user name, password or token. `left_out` names
    the known top-level keys that a public copy dropped or cut down; sync prints them, with the setting for private
@@ -136,8 +137,10 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
      `--force` keeps its current meaning too, and never skips the `repos[]` check.
    - **No `repo.yaml` yet, in a first sync:** there is no URL to match, so the person names the team repo, by flag or
      variable, and its `repos[]` entry for this app repo (rule 2) confirms the pair.
-   - **No `repo.yaml`, in a hook** (a `none` repo): the session's team repo applies, as today. `FOLKWAYS_BRAIN`
-     applies only if its `repos[]` lists this repo, so the variable doesn't gate unrelated clones.
+   - **No `repo.yaml`, in a hook** (a `none` repo): in a session started in a team repo, that one applies, as today.
+     A worktree of the session's own repo (same git common dir) uses the session's kind and rules, so a branch older
+     than the first sync is still gated. Otherwise the team repo that the session found, or `FOLKWAYS_BRAIN`,
+     applies only if its `repos[]` lists this repo, so unrelated clones aren't gated.
 
    URLs match on host and path, ignoring the user, a trailing `.git` or `/`, and the host's case, so the SSH and
    HTTPS forms of one repo are equal. When the flag or variable points to the wrong place, the next route isn't
@@ -147,10 +150,10 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
 5. **Load the rules by rule 4, then key git-guard on the pushing repo's kind**, not on the session dir. Every hook
    but session-start stops today where there is no `folkways.yaml` ([hookrun.go:46-49][hookrun]), so the hook runner
    has to find the rules first; then all hooks run in app repos. Kind `brain`: today's brain rules. Kind `app` or
-   `none`: the review gate, `push.app`, and reviews looked up in the pushing repo's `efforts.root` as well as in the
-   team repo's checkouts when it is found ([0015][adr-0015]). Rules come from the team repo when found, else from
-   `repo.yaml`; a `none` repo has no `repo.yaml`, so without a team repo it has no rules. The main-clone guard
-   exempts only kind `brain`. That is the fix for [#86][i86].
+   `none`: the review gate, `push.app`, and reviews looked up in the pushing repo's `efforts.root`
+   ([0015][adr-0015]), in the personal root (rule 6), and in the team repo's checkouts when it is found. Rules come
+   from the team repo when found, else from `repo.yaml`; a `none` repo that rule 4 gives neither has no rules. The
+   main-clone guard exempts only kind `brain`. That is the fix for [#86][i86].
 6. **Session start in an app repo** prints what it prints today (personal root, review trigger, push approval,
    `folkways.yaml`, `.local/me.yaml`), read from the team repo, and the team repo's path. The personal root is an
    absolute path in the team repo, so notes don't land in the app repo. When no team repo is found it prints
@@ -212,7 +215,7 @@ What a public app repo gets (rule 3):
 | # | Option | Pros | Cons | Trade-off |
 |---|---|---|---|---|
 | p | Copy everything unless `public: true` is set | No change for private repos | Forgetting the key publishes names and links, and git history keeps them | Convenient until the one time it isn't set |
-| q | Public copy unless `public: false` is set (chosen) | Works offline and on any host; forgetting the key publishes no member names, handles or doc links | Private repos need one line for the full copy; the key list needs upkeep | A missing key costs some context instead of someone's privacy |
+| q | Public copy unless `public: false` is set (chosen) | Works offline and on any host; forgetting the key puts no member names, handles or doc links in `repo.yaml` | Private repos need one line for the full copy; the key list needs upkeep | A missing key costs some context instead of someone's privacy |
 | r | Ask the host whether the repo is public | Nothing to set | Sync needs network access and a login; per-host code; the answer can change after the sync | Accurate when it works, but still needs a default for when it can't |
 | s | Public copy for every app repo | One format; no setting | Private repos with no team repo at hand lose reviewers, tracker and docs settings for no gain | Simplest, but private teams pay for a risk they don't have |
 
