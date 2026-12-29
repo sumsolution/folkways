@@ -14,22 +14,21 @@ import (
 
 	"github.com/sumsolution/folkways/packages/folkways/internal/output"
 	"github.com/sumsolution/folkways/packages/folkways/internal/payload"
-	"github.com/sumsolution/folkways/packages/folkways/internal/skill"
 	"github.com/sumsolution/folkways/packages/folkways/internal/team"
 )
 
-// What to do at the first band and a middle band (instructions.md, "Context and handoff"). The last band's
-// text names a skill, so advice builds it.
+// What to do at the first band, a middle band and the last (instructions.md, "Context and handoff").
 const (
 	firstText = "Look for a stopping point."
 	midText   = "Start no new multi-step work. Propose a handoff at the next checkpoint."
+	lastText  = "Write `00-STATUS.md` (`handoff` skill) and end the session."
 )
 
 // advice returns what to do at band i of count.
 func advice(i, count int) string {
 	switch i {
 	case count - 1:
-		return "Write `00-STATUS.md` (`" + skill.Name("handoff") + "` skill) and end the session."
+		return lastText
 	case 0:
 		return firstText
 	}

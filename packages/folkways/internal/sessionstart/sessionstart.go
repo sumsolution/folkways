@@ -12,7 +12,6 @@ import (
 	"github.com/sumsolution/folkways/packages/folkways/internal/manifest"
 	"github.com/sumsolution/folkways/packages/folkways/internal/output"
 	"github.com/sumsolution/folkways/packages/folkways/internal/payload"
-	"github.com/sumsolution/folkways/packages/folkways/internal/skill"
 	"github.com/sumsolution/folkways/packages/folkways/internal/team"
 )
 
@@ -21,11 +20,11 @@ import (
 func Run(p payload.Payload, cfg team.Config) {
 	if !cfg.Configured {
 		if offer(cfg.Dir) {
-			output.Context("SessionStart", "folkways isn't set up in this repo. folkways runs from a brain repo: start sessions there, and code changes happen in worktrees of repos like this one. No brain repo yet? Run the `"+skill.Name("setup")+"` skill to create one. This won't be shown again here.")
+			output.Context("SessionStart", "folkways isn't set up in this repo. folkways runs from a brain repo: start sessions there, and code changes happen in worktrees of repos like this one. No brain repo yet? Run the `setup` skill to create one. This won't be shown again here.")
 		}
 		return
 	}
-	text := "folkways: follow the `" + skill.Name("start") + "` skill for this session."
+	text := "folkways: follow the `start` skill for this session."
 	if p.Source == "compact" {
 		text += " The context was just compacted: update the effort's `00-STATUS.md` now, before anything else."
 	}
@@ -69,7 +68,7 @@ func configBlock(cfg team.Config) string {
 		"\n- push approval: brain " + cfg.PushApproval("brain") + ", app " + cfg.PushApproval("app") +
 		"\n- knowledge/ lands by: " + knowledge + "\n\n" +
 		section(cfg.Dir, "folkways.yaml", "") + "\n\n" +
-		section(cfg.Dir, ".local/me.yaml", " Run the `"+skill.Name("onboard")+"` skill to create it.")
+		section(cfg.Dir, ".local/me.yaml", " Run the `onboard` skill to create it.")
 }
 
 // section is one file as a yaml block, or a one-line pointer when it is missing or too large to print.

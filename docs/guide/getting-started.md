@@ -89,19 +89,23 @@ what needs your approval. That part works today.
 
 ## On your own
 
-Install the Claude Code plugin (`claude plugin marketplace add sumsolution/folkways`, then
-`claude plugin install folkways@folkways`) and open a session. The first session offers to set folkways
-up; run `/folkways:setup`, choose solo, and answer a few questions: where your brain repo goes (a new
-folder, never a code repo), where your project clones live, which repos you work on, tracker, commit
-format, review gate, which hooks to turn off. It writes `folkways.yaml`, `.local/me.yaml` and a
-`.gitignore`, and commits `folkways.yaml` and `.gitignore` (`.local/` stays on your machine). From then
-on, start sessions in the brain repo; code changes happen in worktrees of your projects. Folders such as
-`work/` and `inbox/` appear when a skill first needs them. Not now? Ignore the offer; it won't repeat.
+[Install](../../README.md#install) `folkways`, then create your brain repo: a new folder, never a code repo.
 
-**The plugin won't be published:** it's being removed ([ADR 0012](../adr/0012-cli-only.md)). Until then, build it
-from a clone of this repo
-(`pnpm --filter "@folkways/claude-plugin..." run build`, needs Go) and start Claude Code with
-`claude --plugin-dir packages/claude-plugin/dist`.
+```bash
+folkways init brain
+```
+
+Open Claude Code or Copilot CLI in it and run the `setup` skill. Say you work alone and that this folder is your
+brain repo, then answer a few questions: where your project clones live, which repos you work on, tracker, commit
+format, review gate, which hooks to turn off. It writes `folkways.yaml` with `mode: solo` and `.local/me.yaml`
+(`.local/` stays on your machine), and commits on your approval.
+
+Or by hand: in `folkways.yaml`, set `mode: solo` and delete `team` and `members`; put
+`projects_dir: /Users/alex/projects` (an absolute path) in `.local/me.yaml`. `init` scaffolds the team layout, and
+a solo repo doesn't use `people/` or `efforts/`, so you can delete both.
+
+From then on, start sessions in the brain repo; code changes happen in worktrees of your projects. Folders such as
+`work/` and `inbox/` appear when a skill first needs them.
 
 ## Staying current
 

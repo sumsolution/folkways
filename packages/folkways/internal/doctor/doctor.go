@@ -270,7 +270,7 @@ func matchKey(line string) (name, raw string, ok bool) {
 
 // hookValueFindings checks the `hooks:` block of folkways.yaml: each value is `true` or `false`. The hook binary
 // (yaml.v3) also reads YAML 1.1 words (`off`, `no`) and empty values as booleans, and anything else leaves the
-// hook on; `run.sh` in the plugin tests only some of these, so doctor asks for the two plain words.
+// hook on, so doctor asks for the two plain words.
 func hookValueFindings(yaml string, known []string) []Finding {
 	lines := strings.Split(yaml, "\n")
 	for i := 0; i < len(lines)-1; i++ { // split on \r?\n

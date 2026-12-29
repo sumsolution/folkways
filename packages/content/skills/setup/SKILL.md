@@ -12,7 +12,7 @@ repo-specific lives in `folkways.yaml`, `overlays/` and team skills, never in fr
 
 ## Config
 
-- `folkways.yaml`: missing in a new repo (the plugin case); after `folkways init` the scaffold's example
+- `folkways.yaml`: missing in a new repo; after `folkways init` the scaffold's example
   values show every field, and this skill replaces them.
 - `.local/me.yaml`: `handle` (the lead may not have one yet; carry on without it).
 
@@ -62,7 +62,7 @@ The session-start hook puts these values in the session context; read `folkways.
    `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`), and a `.gitignore` holding `.local/`.
    Create nothing else; folders appear on first use.
 5. **Commit `folkways.yaml` and `.gitignore` on approval** with `git -C <brain repo>`. Tell the user to
-   start sessions from the brain repo from now on; the plugin runs per `folkways.yaml` from the next
+   start sessions from the brain repo from now on; the hooks follow `folkways.yaml` from the next
    session there. Solo needs no `onboard`.
 
 ## Interview {#interview}

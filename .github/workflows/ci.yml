@@ -30,7 +30,6 @@ jobs:
       content: ${{ github.event_name == 'push' || steps.filter.outputs.content == 'true' || steps.filter.outputs.shared == 'true' }}
       hooks: ${{ github.event_name == 'push' || steps.filter.outputs.hooks == 'true' || steps.filter.outputs.shared == 'true' }}
       evals: ${{ github.event_name == 'push' || steps.filter.outputs.evals == 'true' || steps.filter.outputs.shared == 'true' }}
-      claude-plugin: ${{ github.event_name == 'push' || steps.filter.outputs.claude-plugin == 'true' || steps.filter.outputs.shared == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,11 +50,6 @@ jobs:
               - 'packages/evals/**'
               - 'packages/folkways/**' # the runner builds the Go CLI and runs its init
               - 'packages/content/**'  # which embeds the framework content
-            claude-plugin:
-              - 'packages/claude-plugin/**'
-              - 'packages/content/**'     # the plugin's skills, instructions and hooks come from here
-              - 'packages/folkways/**'    # and its binaries
-              - '.claude-plugin/**'
             shared:
               - 'package.json'
               - '.release-please-manifest.json'   # the CLI's version, read by the CLI contract suite
@@ -99,37 +93,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @folkways/hooks run check
-      - name: Build the binaries
+      - name: Build the CLI
         working-directory: packages/folkways
-        run: |
-          go build -o bin/folkways-hook ./cmd/folkways-hook
-          go build -ldflags "-X main.version=$(jq -r '."."' ../../.release-please-manifest.json)" -o bin/folkways ./cmd/folkways
-      - name: Go vet and tests, whole module (includes the CLI contract suite against a fresh build)
-        run: go vet ./... && go test ./...
-      - name: Contract suite against folkways-hook
-        working-directory: packages/folkways
-        env:
-          FOLKWAYS_HOOK_CMD: ${{ github.workspace }}/packages/folkways/bin/folkways-hook
-        run: go test -count=1 ./contract
-      - name: Contract suite through folkways hook, with the hook latency budget
+        run: go build -ldflags "-X main.version=$(jq -r '."."' ../../.release-please-manifest.json)" -o bin/folkways ./cmd/folkways
+      - name: Go vet and tests, whole module but the hook contract suite (includes the CLI contract suite against a fresh build)
+        run: go vet ./... && go test $(go list ./... | grep -v '/packages/folkways/contract$')
+      - name: Hook contract suite through folkways hook, with the hook latency budget
         working-directory: packages/folkways
         env:
           FOLKWAYS_HOOK_CMD: ${{ github.workspace }}/packages/folkways/bin/folkways hook
           FOLKWAYS_HOOK_BUDGET_MS: '10'
         run: go test -count=1 ./contract
-      - name: Build script tests
-        run: pnpm --filter @folkways/hooks exec vitest run
 
   evals:
     name: evals
@@ -155,30 +133,6 @@ jobs:
       - run: pnpm --filter @folkways/evals run check
       - name: Unit tests (no model calls; builds the Go CLI)
         run: pnpm --filter @folkways/evals test
-
-  claude-plugin:
-    name: claude plugin
-    needs: changes
-    if: needs.changes.outputs.claude-plugin == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @folkways/claude-plugin run check
-      - run: pnpm --filter @folkways/claude-plugin test
-      - run: pnpm --filter "@folkways/claude-plugin..." run build
 
   # Every change: scan the commits for leaked credentials.
   secrets:
@@ -206,7 +160,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, content, hooks, evals, claude-plugin, secrets]
+    needs: [changes, content, hooks, evals, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
