@@ -90,7 +90,7 @@ change them here and in the fixtures together.
   the first line is checked per `git.commit_convention`. `angular` (also when the key is missing): Angular
   `type(scope)!?: subject`; when `git.scopes` is non-empty the scope is **required** and must be listed.
   `pattern`: the subject must match `git.commit_pattern` (Go RE2); scopes are ignored; an empty or invalid
-  pattern checks nothing. `none`: no check. No message flag (`--no-edit`, `-F`): pass.
+  pattern checks nothing. `none`: no check. No message (`--no-edit`) or one that can't be read: pass.
 - `git push` when the effective `review.trigger` is `pre-push`: deny unless the team repo holds a review
   covering the target repo's HEAD. The effective trigger is the stricter of `folkways.yaml` and
   `.local/me.yaml` (`on-demand` < `after-commit` < `pre-push`); a person can tighten it, not loosen it.
@@ -133,6 +133,13 @@ change them here and in the fixtures together.
   message; an option with an operand (`-F`, `-c`, `-C`, `-t`, and `-S`/`-u` with an attached one) ends it
   without one, so `-Skeyname -m "..."` and `-Cmain` are not misread. Any other expansion in a message is not
   evaluated (pass).
+- Without `-m`, the message is read from the last `-F <file>`, `-F<file>`, `--file <file>` or `--file=<file>`. A
+  relative path starts at the current directory, as in git. These pass unchecked: a missing or unreadable file,
+  stdin (`-`, `/dev/...`), anything but a regular file, a path that isn't known, and a file whose name appears
+  earlier on the command line (`cat > msg.txt <<'EOF' ...`): the hook runs before the line, so the file may still
+  hold an old message. Lines starting with `#` count, as git keeps them with `-F`, except with `--cleanup=strip`,
+  or with `-e` and no other `--cleanup` mode (`commit.cleanup` in git config isn't read).
+- A deny message shows only the subject, cut at 100 characters.
 - git-guard catches agent mistakes, not a determined bypass: `bash -c`, `eval`, aliases and scripts are out of scope.
 
 **`session-start`** (`SessionStart`): in a configured repo, always remind the `start` procedure. `source: compact`: say to update

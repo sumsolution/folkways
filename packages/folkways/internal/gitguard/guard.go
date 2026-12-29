@@ -65,51 +65,90 @@ const (
 	shortOptionalAfter = "Su"
 )
 
-// commitMessage returns the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>.
-// A short-option cluster is read left to right: an m ends it with the message, an option with an operand
-// ends it without one. ok is false when there is none or it is not statically known.
-func commitMessage(args []arg) (string, bool) {
+// commitArgs is what the message check needs from the arguments of a `git commit`.
+type commitArgs struct {
+	msg     arg    // the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>
+	file    arg    // without one, the last file given by -F <file>, -F<file>, --file <file> or --file=<file>
+	edit    bool   // -e or --edit, unless --no-edit comes later
+	cleanup string // the last --cleanup mode
+}
+
+// parseCommit reads the arguments of a `git commit`. A short-option cluster is read left to right: an m ends it
+// with the message, an option with an operand ends it without one. msg and file are not ok when there is none or
+// it is not statically known.
+func parseCommit(args []arg) commitArgs {
+	var c commitArgs
 	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if !a.ok {
+		if !args[i].ok {
+			if attachesFile(literalPrefix(args[i].w)) {
+				c.file = arg{}
+			}
 			continue
 		}
-		v := a.val
+		var next arg
+		if i+1 < len(args) {
+			next = args[i+1]
+		}
+		v := args[i].val
+		name, value, _ := strings.Cut(v, "=")
+		attached := arg{val: value, ok: true}
 		switch {
 		case v == "--":
-			return "", false
+			return c
 		case v == "--message":
-			if i+1 >= len(args) {
-				return "", false
-			}
-			return args[i+1].val, args[i+1].ok
-		case strings.HasPrefix(v, "--message="):
-			return strings.TrimPrefix(v, "--message="), true
+			return commitArgs{msg: next}
+		case name == "--message":
+			return commitArgs{msg: attached}
+		case v == "--file":
+			c.file = next
+			i++
+		case name == "--file":
+			c.file = attached
+		case v == "--cleanup":
+			c.cleanup = next.val
+			i++
+		case name == "--cleanup":
+			c.cleanup = value
+		case v == "--edit" || v == "--no-edit":
+			c.edit = v == "--edit"
 		case strings.HasPrefix(v, "-") && !strings.HasPrefix(v, "--"):
 		cluster:
 			for k := 1; k < len(v); k++ {
-				c := v[k]
-				switch {
-				case c == 'm':
+				switch o := v[k]; {
+				case o == 'e':
+					c.edit = true
+				case o == 'm':
 					if k+1 < len(v) {
-						return v[k+1:], true
+						return commitArgs{msg: arg{val: v[k+1:], ok: true}}
 					}
-					if i+1 >= len(args) {
-						return "", false
+					return commitArgs{msg: next}
+				case strings.IndexByte(shortWithOperand, o) >= 0:
+					operand := arg{val: v[k+1:], ok: true}
+					if operand.val == "" {
+						operand = next
+						i++
 					}
-					return args[i+1].val, args[i+1].ok
-				case strings.IndexByte(shortWithOperand, c) >= 0:
-					if k+1 == len(v) {
-						i++ // the operand is the next word
+					if o == 'F' {
+						c.file = operand
 					}
 					break cluster
-				case strings.IndexByte(shortOptionalAfter, c) >= 0:
+				case strings.IndexByte(shortOptionalAfter, o) >= 0:
 					break cluster
 				}
 			}
 		}
 	}
-	return "", false
+	return c
+}
+
+// attachesFile reports whether a word that starts with prefix and goes on with an unknown value names a message
+// file: `--file="$F"`, `-F"$F"` or `-aF"$F"`.
+func attachesFile(prefix string) bool {
+	if strings.HasPrefix(prefix, "--") || !strings.HasPrefix(prefix, "-") {
+		return strings.HasPrefix(prefix, "--file=")
+	}
+	i := strings.IndexAny(prefix, "m"+shortWithOperand+shortOptionalAfter)
+	return i > 0 && prefix[i] == 'F'
 }
 
 // subjectOf returns the first non-empty line of a message.
@@ -130,21 +169,39 @@ func personalHint(cfg team.Config) string {
 	return "people/<handle>"
 }
 
-func checkCommit(args []arg, cfg team.Config) string {
-	msg, ok := commitMessage(args)
-	if !ok {
+// shorten cuts a subject for a deny message: the first line of a file can be the whole file.
+func shorten(subject string) string {
+	const limit = 100
+	if r := []rune(subject); len(r) > limit {
+		return string(r[:limit-3]) + "..."
+	}
+	return subject
+}
+
+// checkCommit checks the message of `git commit args...` run in cur; earlier is the literal text before it on the line.
+func checkCommit(args []arg, cur cwd, earlier []string, cfg team.Config) string {
+	convention := cfg.Team.Git.CommitConvention
+	if convention == "none" {
 		return ""
 	}
-	subject := subjectOf(msg)
-	switch cfg.Team.Git.CommitConvention {
-	case "none":
+	c := parseCommit(args)
+	msg := c.msg
+	if c.file.ok {
+		msg.val, msg.ok = readMessage(c.file.val, cur, earlier)
+		if c.dropsComments() {
+			msg.val = withoutComments(msg.val)
+		}
+	}
+	if !msg.ok {
 		return ""
-	case "pattern":
+	}
+	subject := subjectOf(msg.val)
+	if convention == "pattern" {
 		return checkPattern(subject, cfg.Team.Git.CommitPattern)
 	}
 	m := header.FindStringSubmatch(subject)
 	if m == nil {
-		return fmt.Sprintf("Commit message is not Angular \"type(scope): subject\": \"%s\".", subject)
+		return fmt.Sprintf("Commit message is not Angular \"type(scope): subject\": \"%s\".", shorten(subject))
 	}
 	scopes := cfg.Team.Git.Scopes
 	if len(scopes) == 0 {
@@ -167,7 +224,7 @@ func checkPattern(subject, pattern string) string {
 	if pattern == "" || err != nil || re.MatchString(subject) {
 		return ""
 	}
-	return fmt.Sprintf("Commit subject doesn't match folkways.yaml git.commit_pattern (%s): \"%s\".", pattern, subject)
+	return fmt.Sprintf("Commit subject doesn't match folkways.yaml git.commit_pattern (%s): \"%s\".", pattern, shorten(subject))
 }
 
 func gitOut(dir string, args ...string) (string, error) {

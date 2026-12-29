@@ -1,5 +1,5 @@
 {
-  "description": "`-Fmsg.txt` reads the message from a file: no message to check",
+  "description": "`-Fmsg.txt` takes the rest of the cluster as the file: the `m` in it is not -m, and a missing file is not checked",
   "steps": [
     {
       "payload": {
