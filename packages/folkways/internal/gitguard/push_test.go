@@ -446,6 +446,9 @@ func TestPushThatMaySendCommitsKeepsTheReviewGate(t *testing.T) {
 		"git push origin :old 2>&-HEAD:feature",
 		"git push origin :old <&-HEAD:feature",
 		"git push origin :old && >&-git push origin HEAD",
+		"git push origin :old 2147483648>out", // too big for a descriptor: bash passes the number to git
+		"git push origin :old 2147483648>&-",
+		"git push origin :old 2147483648<in",
 		"git push origin :old >\r HEAD:feature",
 		"git push origin -d old \r# ; git push origin HEAD:feature",
 		// another push on the line

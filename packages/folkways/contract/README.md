@@ -105,10 +105,11 @@ change them here and in the fixtures together.
   A push that only deletes remote refs sends no commits and needs no review: a named remote, then either refs with
   `--delete`/`-d` or only `:ref` refspecs, and no option beyond `-f`, `-q`, `-v`, `-n`, `--porcelain`, `--atomic` and
   `--no-verify` (long forms too). Anything else is gated, including a delete next to a normal refspec, a bare `:`,
-  `--tags`, `--mirror`, `--prune`, and any word with a glob or an expansion, known or not (`--delete "$B"`): a variable
-  may hold something else by then. So is a delete on a line with a CR or another control character, or with `>&` or `<&`
-  before anything but a descriptor or `-` (`2>&1` passes): bash may split the words differently. `push.followTags` in git config isn't checked: with only deletes, git sends just
-  annotated tags of commits the remote already has. Push approval still applies to deletes.
+  `--tags`, `--mirror`, `--prune`, and any word with an unquoted glob or an expansion, known or not (`--delete "$B"`):
+  a variable may hold something else by then. So is a delete on a line with a CR or another control character, or with
+  a redirect that uses more than one-digit descriptors (`2>file`, `2>&1` and `2>&-` pass): bash may split the words
+  differently. `push.followTags` in git config isn't checked: with only deletes, git sends just annotated tags of
+  commits the remote already has. Push approval still applies to deletes.
 - `git push` approval ([ADR 0014](../../../docs/adr/0014-brain-pushes-without-asking.md)): `push.brain` in the brain
   repo and its worktrees, `push.app` elsewhere; `always`, `default-branch` or `never`. Defaults: `brain: never`,
   `app: always`, and `brain: always` when `mode: solo`; `.local/me.yaml` `push.brain` / `push.app` replace the team values,
