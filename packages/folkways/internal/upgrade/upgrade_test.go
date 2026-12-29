@@ -27,7 +27,7 @@ func newTeam(t *testing.T, version string) string {
 		t.Skip("git not installed")
 	}
 	team := filepath.Join(t.TempDir(), "team")
-	if _, err := scaffold.Init(team, bundle.Embedded(version)); err != nil {
+	if _, err := scaffold.Init(team, bundle.Embedded(version), scaffold.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	return team

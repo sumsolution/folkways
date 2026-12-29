@@ -1,0 +1,114 @@
+{
+  "description": "#82: in a git repo, init --existing adds one commit with only the scaffold, on the current branch; staged, unstaged and untracked changes stay as they were",
+  "steps": [
+    {
+      "files": {
+        "app.txt": "one\n",
+        "staged.txt": "one\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "app.txt": "one\nunstaged\n",
+        "staged.txt": "one\nstaged\n",
+        "new-staged.txt": "new\n",
+        "untracked.txt": "new\n"
+      },
+      "git": [
+        [
+          "add",
+          "staged.txt",
+          "new-staged.txt"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "Added folkways ${VERSION} to ${TEAM}.\nNext: open Claude Code or Copilot CLI in ${TEAM} and run the setup skill.\n",
+        "stderr": "",
+        "files": {
+          "app.txt": "one\nunstaged\n",
+          "staged.txt": "one\nstaged\n",
+          "new-staged.txt": "new\n",
+          "untracked.txt": "new\n"
+        },
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "chore(folkways): init at ${VERSION}\nmine"
+          },
+          {
+            "args": [
+              "branch",
+              "--show-current"
+            ],
+            "stdout": "trunk"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "M app.txt\nA  new-staged.txt\nM  staged.txt\n?? untracked.txt"
+          },
+          {
+            "args": [
+              "diff",
+              "--name-only",
+              "--diff-filter=a",
+              "HEAD~",
+              "HEAD"
+            ],
+            "stdout": ""
+          },
+          {
+            "args": [
+              "ls-tree",
+              "-r",
+              "--name-only",
+              "HEAD",
+              "app.txt",
+              "staged.txt",
+              "new-staged.txt",
+              "untracked.txt",
+              "folkways.yaml"
+            ],
+            "stdout": "app.txt\nfolkways.yaml\nstaged.txt"
+          },
+          {
+            "args": [
+              "show",
+              "HEAD:staged.txt"
+            ],
+            "stdout": "one"
+          }
+        ]
+      }
+    }
+  ]
+}

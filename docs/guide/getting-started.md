@@ -15,16 +15,26 @@ macOS or Linux (Windows is out of scope for v1).
 folkways init example-team
 ```
 
-`init` refuses a non-empty directory. It then:
+`init` refuses a folder that already has files in it. To add folkways to one, ask for it:
+
+```bash
+folkways init --existing example-team
+```
+
+It never changes your files. If something is already at a path it writes, such as `README.md` or `.gitignore`, it
+lists each one and stops. If the folder is a git repo, it commits on the current branch and leaves your other
+changes, staged or not, out of the commit. A subfolder of a repo gets a git repo of its own.
+
+`init` then:
 
 1. Copies the scaffold: `README.md`, `folkways.yaml`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`,
    `.claude/settings.json`, and READMEs for `knowledge/`, `state/`, `efforts/`, `overlays/` and
    `people/`.
-2. Runs `git init -b main` and `sync`, which records this `folkways` version in `.folkways/manifest.json`: the
-   team's pin.
+2. Runs `git init -b main` (unless the folder is a repo already) and `sync`, which records this `folkways`
+   version in `.folkways/manifest.json`: the team's pin.
 3. Commits `chore(folkways): init at <version>`.
 
-If any step fails, it removes what it created so you can rerun. No Node, no `package.json`.
+If any step fails, it removes what it created, and only that, so you can rerun. No Node, no `package.json`.
 
 Your team repo is ready. <(^_^<)
 

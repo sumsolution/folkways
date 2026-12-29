@@ -12,7 +12,7 @@
       "expect": {
         "exit": 1,
         "stdout": "",
-        "stderr": "folkways: ${ROOT}/dest exists and is not empty\n"
+        "stderr": "folkways: ${ROOT}/dest exists and has files in it. init would add folkways files beside them.\nTo do that, run 'folkways init --existing <path>'. It never changes your files.\n"
       }
     }
   ]

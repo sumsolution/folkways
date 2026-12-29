@@ -1,0 +1,90 @@
+{
+  "description": "#82: during a merge, init --existing leaves the merge as it was",
+  "steps": [
+    {
+      "files": {
+        "app.txt": "one\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ],
+        [
+          "checkout",
+          "-q",
+          "-b",
+          "side"
+        ],
+        [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "side"
+        ],
+        [
+          "checkout",
+          "-q",
+          "trunk"
+        ],
+        [
+          "merge",
+          "-q",
+          "--no-ff",
+          "--no-commit",
+          "side"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "",
+        "unchanged": true,
+        "exit": 1,
+        "stderr": "folkways: git in ${TEAM} is in the middle of a merge, rebase or similar (${TEAM}/.git/MERGE_HEAD exists). Finish or abort it, or remove that if nothing is in progress, then rerun. Nothing was changed.\n",
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "mine"
+          },
+          {
+            "args": [
+              "rev-parse",
+              "-q",
+              "--verify",
+              "MERGE_HEAD"
+            ],
+            "stdout": "re:^[0-9a-f]{40}$"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": ""
+          }
+        ]
+      }
+    }
+  ]
+}

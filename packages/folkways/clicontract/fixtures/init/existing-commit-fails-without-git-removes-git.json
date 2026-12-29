@@ -1,0 +1,33 @@
+{
+  "description": "#82: when the commit fails in a folder that wasn't a git repo, the .git init made goes too",
+  "steps": [
+    {
+      "files": {
+        "notes.txt": "mine\n",
+        "knowledge/mine.md": "mine\n"
+      }
+    },
+    {
+      "files": {
+        "${BIN}/git": "#!/bin/sh\nif [ \"$1\" = commit ]; then echo \"commit rejected\" >&2; exit 1; fi\nexec ${GIT} \"$@\"\n"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "",
+        "unchanged": true,
+        "exit": 1,
+        "stderr": "folkways: git commit failed; removed what init created:\ncommit rejected\n",
+        "files": {
+          ".git": null,
+          "efforts": null
+        }
+      }
+    }
+  ]
+}

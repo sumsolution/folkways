@@ -1,0 +1,43 @@
+{
+  "description": "#82: a folder with only .DS_Store and Thumbs.db counts as empty; the files stay, and out of the commit",
+  "steps": [
+    {
+      "files": {
+        ".DS_Store": "junk",
+        "Thumbs.db": "junk"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}"
+      ],
+      "expect": {
+        "stdout": "Created ${TEAM} with folkways ${VERSION}.\nNext: open Claude Code or Copilot CLI in ${TEAM} and run the setup skill.\n",
+        "stderr": "",
+        "files": {
+          ".DS_Store": "junk",
+          "Thumbs.db": "junk",
+          "folkways.yaml": true
+        },
+        "git": [
+          {
+            "args": [
+              "ls-files",
+              ".DS_Store",
+              "Thumbs.db"
+            ],
+            "stdout": ""
+          },
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "chore(folkways): init at ${VERSION}"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -33,7 +33,7 @@ func TestRun(t *testing.T) {
 		{[]string{"help", "--x"}, 1, "", "folkways: Unknown option '--x'\n"},
 		{[]string{"review"}, 1, "", "folkways: 'review' is not built yet\n"},
 		{[]string{"sync", "--nope"}, 1, "", "folkways: Unknown option '--nope'\n"},
-		{[]string{"init"}, 1, "", "folkways: usage: folkways init <path>\n"},
+		{[]string{"init"}, 1, "", "folkways: usage: folkways init <path> [--existing]\n"},
 		{[]string{"init", "x", "--no-install"}, 1, "", "folkways: Unknown option '--no-install'\n"},
 	}
 	for _, c := range cases {

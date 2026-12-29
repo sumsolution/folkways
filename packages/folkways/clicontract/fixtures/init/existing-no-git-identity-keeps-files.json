@@ -1,0 +1,82 @@
+{
+  "description": "#82: without a git identity, init --existing removes only what it wrote",
+  "steps": [
+    {
+      "files": {
+        "app.txt": "one\n",
+        "staged.txt": "one\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "app.txt": "one\nunstaged\n",
+        "staged.txt": "one\nstaged\n",
+        "new-staged.txt": "new\n",
+        "untracked.txt": "new\n"
+      },
+      "git": [
+        [
+          "add",
+          "staged.txt",
+          "new-staged.txt"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "env": {
+        "GIT_AUTHOR_NAME": null,
+        "GIT_AUTHOR_EMAIL": null,
+        "GIT_COMMITTER_NAME": null,
+        "GIT_COMMITTER_EMAIL": null,
+        "EMAIL": null,
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "user.useConfigOnly",
+        "GIT_CONFIG_VALUE_0": "true"
+      },
+      "expect": {
+        "stdout": "",
+        "unchanged": true,
+        "exit": 1,
+        "stderr": "re:(?s)^folkways: git commit failed; removed what init created:\n.*(?i:identity|user\\.email|name)",
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "mine"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "M app.txt\nA  new-staged.txt\nM  staged.txt\n?? untracked.txt"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "description": "#82: when the commit fails, init --existing removes only what it wrote: files, history and staged changes are as before",
+  "steps": [
+    {
+      "files": {
+        "app.txt": "one\n",
+        "staged.txt": "one\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "app.txt": "one\nunstaged\n",
+        "staged.txt": "one\nstaged\n",
+        "new-staged.txt": "new\n",
+        "untracked.txt": "new\n"
+      },
+      "git": [
+        [
+          "add",
+          "staged.txt",
+          "new-staged.txt"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "${BIN}/git": "#!/bin/sh\nif [ \"$1\" = commit ]; then echo \"commit rejected\" >&2; exit 1; fi\nexec ${GIT} \"$@\"\n"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "",
+        "unchanged": true,
+        "exit": 1,
+        "stderr": "folkways: git commit failed; removed what init created:\ncommit rejected\n",
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "mine"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "M app.txt\nA  new-staged.txt\nM  staged.txt\n?? untracked.txt"
+          }
+        ]
+      }
+    }
+  ]
+}

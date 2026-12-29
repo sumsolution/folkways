@@ -27,7 +27,9 @@ var version = "dev"
 
 const usage = `usage: folkways <command> [options]
 
-  init <path>                  scaffold a team repo at <path>, sync this version, commit
+  init <path> [--existing]     scaffold a team repo at <path>, sync this version, commit
+                               --existing  add it to a folder that already has files; stops if
+                                           one is at a path init writes, and never changes yours
   sync [--force]               copy the installed version's files into this team repo
                                --force  discard edits to framework-owned files and overwrite
                                         differing team files at framework paths
@@ -87,18 +89,23 @@ func dispatch(args []string, stdout, stderr io.Writer) (int, error) {
 	b := bundle.Embedded(version)
 	switch command {
 	case "init":
-		pos, _, err := parseArgs(rest, nil, nil, true)
+		pos, opts, err := parseArgs(rest, []string{"existing"}, nil, true)
 		if err != nil {
 			return 1, err
 		}
 		if len(pos) != 1 {
-			return 1, clierr.New("usage: folkways init <path>")
+			return 1, clierr.New("usage: folkways init <path> [--existing]")
 		}
-		dest, err := scaffold.Init(pos[0], b)
+		existing := opts["existing"] != ""
+		dest, err := scaffold.Init(pos[0], b, scaffold.Options{Existing: existing})
 		if err != nil {
 			return 1, err
 		}
-		fmt.Fprintf(stdout, "Created %s with folkways %s.\n", dest, version)
+		if existing {
+			fmt.Fprintf(stdout, "Added folkways %s to %s.\n", version, dest)
+		} else {
+			fmt.Fprintf(stdout, "Created %s with folkways %s.\n", dest, version)
+		}
 		fmt.Fprintf(stdout, "Next: open Claude Code or Copilot CLI in %s and run the setup skill.\n", dest)
 	case "sync":
 		_, opts, err := parseArgs(rest, []string{"force"}, nil, false)
