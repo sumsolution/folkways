@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/sumsolution/folkways/packages/folkways/internal/bundle"
 	"github.com/sumsolution/folkways/packages/folkways/internal/clierr"
@@ -68,18 +70,23 @@ func Init(path string, b bundle.Bundle, opts Options) (string, error) {
 		return "", err
 	}
 
+	// Ctrl-C or a kill must clean up too. A running git gets the terminal's Ctrl-C itself and fails.
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(interrupt)
+
 	if !existed {
 		if err := os.MkdirAll(dest, 0o755); err != nil {
 			return "", err
 		}
-		if err := scaffold(dest, b, paths); err != nil {
+		if err := scaffold(dest, b, paths, interrupt); err != nil {
 			os.RemoveAll(dest)
 			return "", err
 		}
 		return dest, nil
 	}
 	undo := planUndo(dest, paths)
-	if err := scaffold(dest, b, paths); err != nil {
+	if err := scaffold(dest, b, paths, interrupt); err != nil {
 		if left := undo(); len(left) > 0 {
 			return "", clierr.New("%v\nThese files from init could not be removed; delete them before a rerun:\n  %s", err, strings.Join(left, "\n  "))
 		}
@@ -111,6 +118,25 @@ func lexists(p string) bool {
 	return err == nil
 }
 
+// gitPaths are the absolute paths of names in dest's git folder.
+func gitPaths(dest string, names ...string) ([]string, error) {
+	args := []string{"rev-parse"}
+	for _, name := range names {
+		args = append(args, "--git-path", name)
+	}
+	out, err := git.Run(dest, args...)
+	if err != nil {
+		return nil, err
+	}
+	paths := strings.Split(out, "\n")
+	for i, p := range paths {
+		if !filepath.IsAbs(p) {
+			paths[i] = filepath.Join(dest, p)
+		}
+	}
+	return paths, nil
+}
+
 // checkRepo makes sure that git in dest will use dest's own repo. With a broken .git it would act on a repo
 // further up, and git's environment variables point it anywhere.
 func checkRepo(dest string) error {
@@ -130,6 +156,15 @@ func checkRepo(dest string) error {
 	b, errB := os.Stat(dest)
 	if errA != nil || errB != nil || !os.SameFile(a, b) {
 		return clierr.New("%s has a .git, but git uses %s as the repo's folder. Nothing was changed.", dest, top)
+	}
+	// Git itself refuses the init commit during a merge or cherry-pick, but not during a rebase, and
+	// `git rebase --abort` would then remove everything init wrote.
+	rebase, err := gitPaths(dest, "rebase-merge", "rebase-apply")
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(rebase, lexists) {
+		return clierr.New("%s is in the middle of a git rebase, and aborting it would remove what init commits. Finish or abort the rebase, then rerun.", dest)
 	}
 	return nil
 }
@@ -182,6 +217,7 @@ func checkConflicts(dest string, paths []string) error {
 		}
 	}
 
+	const missing = " (not in the folder, but still in git)"
 	var conflicts []string
 	for _, p := range paths {
 		c := claim(p)
@@ -193,7 +229,10 @@ func checkConflicts(dest string, paths []string) error {
 				break
 			}
 			if tracked[dir] {
-				hit = dir + " (deleted here, still in git)"
+				hit = dir // a submodule
+				if err != nil {
+					hit += missing
+				}
 				break
 			}
 		}
@@ -203,7 +242,7 @@ func checkConflicts(dest string, paths []string) error {
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			} else if tracked[c] || trackedDirs[c] {
-				hit = c + " (deleted here, still in git)"
+				hit = c + missing
 			}
 		}
 		if hit != "" {
@@ -270,7 +309,7 @@ func planUndo(dest string, paths []string) func() []string {
 	}
 }
 
-func scaffold(dest string, b bundle.Bundle, paths []string) error {
+func scaffold(dest string, b bundle.Bundle, paths []string, interrupt <-chan os.Signal) error {
 	list, err := files.ListFS(b.FS, "templates")
 	if err != nil {
 		return err
@@ -293,33 +332,36 @@ func scaffold(dest string, b bundle.Bundle, paths []string) error {
 	if _, err := teamsync.Sync(dest, b, teamsync.Options{}); err != nil {
 		return err
 	}
+	select {
+	case <-interrupt:
+		return clierr.New("interrupted; removed what init created")
+	default:
+	}
 	return commit(dest, "chore(folkways): init at "+b.Version, paths)
 }
 
 // commit commits paths and nothing else that is staged or changed. On failure it puts git's index and last
 // commit message back as they were.
 func commit(dest, message string, paths []string) error {
-	out, err := git.Run(dest, "rev-parse", "--git-path", "index", "--git-path", "COMMIT_EDITMSG")
+	changed, err := gitPaths(dest, "index", "COMMIT_EDITMSG")
 	if err != nil {
 		return err
 	}
 	var saved []savedFile
-	for _, p := range strings.Split(out, "\n") {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dest, p)
-		}
+	for _, p := range changed {
 		f, err := save(p)
 		if err != nil {
 			return err
 		}
 		saved = append(saved, f)
 	}
-	// -f: the user's own ignore rules may cover a scaffold path. A failed add leaves the index alone.
-	if _, err := git.Run(dest, append([]string{"add", "-f", "--"}, paths...)...); err != nil {
-		return err
-	}
-	if _, err := git.Run(dest, append([]string{"commit", "-q", "-m", message, "--"}, paths...)...); err != nil {
-		msg := "git commit failed; removed what init created:\n" + git.Detail(err)
+	// -f: the user's own ignore rules may cover a scaffold path. A failed add can still have staged some paths.
+	for _, args := range [][]string{{"add", "-f", "--"}, {"commit", "-q", "-m", message, "--"}} {
+		_, err := git.Run(dest, append(args, paths...)...)
+		if err == nil {
+			continue
+		}
+		msg := "git " + args[0] + " failed; removed what init created:\n" + reason(err)
 		for _, f := range saved {
 			if err := f.restore(); err != nil {
 				msg += "\nCould not restore " + f.path + ": " + err.Error()
@@ -328,6 +370,15 @@ func commit(dest, message string, paths []string) error {
 		return clierr.New("%s", msg)
 	}
 	return nil
+}
+
+// reason is git's own message, or how git ended when it printed none: git.Detail would list every path.
+func reason(err error) string {
+	var ge *git.Error
+	if errors.As(err, &ge) && strings.TrimSpace(ge.Stderr) == "" {
+		return ge.Err.Error()
+	}
+	return git.Detail(err)
 }
 
 // savedFile is a file's content before init changed it; info is nil when there was no file.

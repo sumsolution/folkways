@@ -22,8 +22,8 @@ folkways init --existing example-team
 ```
 
 It never changes your files. If something is already at a path it writes, such as `README.md` or `.gitignore`, it
-lists each one and stops. In a git repo it commits on the current branch, and leaves your other changes, staged or
-not, out of the commit.
+lists each one and stops. If the folder is a git repo, it commits on the current branch and leaves your other
+changes, staged or not, out of the commit. A subfolder of a repo gets a git repo of its own.
 
 `init` then:
 

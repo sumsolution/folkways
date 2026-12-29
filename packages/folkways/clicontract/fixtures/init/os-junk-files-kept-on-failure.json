@@ -1,0 +1,27 @@
+{
+  "description": "#82: when init fails in a folder with only OS junk files, the junk stays",
+  "steps": [
+    {
+      "files": {
+        ".DS_Store": "junk",
+        "Thumbs.db": "junk",
+        "${BIN}/git": "#!/bin/sh\nif [ \"$1\" = commit ]; then echo \"commit rejected\" >&2; exit 1; fi\nexec ${GIT} \"$@\"\n"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "folkways: git commit failed; removed what init created:\ncommit rejected\n",
+        "unchanged": true,
+        "files": {
+          ".git": null
+        }
+      }
+    }
+  ]
+}

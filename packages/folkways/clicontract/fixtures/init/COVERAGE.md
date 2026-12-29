@@ -30,8 +30,8 @@ Removed with npm: the Go CLI has no package-manager code.
 
 ## Existing folders (#82)
 
-Not from a TS test ([#82](https://github.com/sumsolution/folkways/issues/82)). Links, a locked index, worktrees, a
-broken `.git` and the byte-for-byte state of `.git` after a failure are Go unit tests (`scaffold_test.go`).
+Not from a TS test ([#82](https://github.com/sumsolution/folkways/issues/82)). Links, a locked index, a sparse
+checkout, an interrupt, a rebase, worktrees, a broken `.git` and the byte-for-byte state of `.git` after a failure are Go unit tests (`scaffold_test.go`).
 
 | Case | Fixture |
 |---|---|
@@ -39,6 +39,6 @@ broken `.git` and the byte-for-byte state of `.git` after a failure are Go unit 
 | Files, none at a scaffold path | `existing-adds-beside-files` |
 | Something at a scaffold path | `existing-refuses-scaffold-paths`, `existing-refuses-tracked-paths` |
 | A git repo | `existing-git-repo-keeps-history-and-changes`, `existing-git-repo-without-commits` |
-| Only OS junk files, no flag | `os-junk-files-count-as-empty` |
+| Only OS junk files, no flag | `os-junk-files-count-as-empty`, `os-junk-files-kept-on-failure` |
 | A later step fails | `existing-sync-fails-keeps-files`, `existing-no-git-identity-keeps-files`, `existing-commit-fails-keeps-files`, `existing-commit-fails-without-git-removes-git`, `existing-during-merge-keeps-files` |
 | No folder yet | `existing-on-new-folder` |

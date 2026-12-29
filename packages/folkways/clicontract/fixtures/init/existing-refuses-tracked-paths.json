@@ -44,7 +44,7 @@
       "expect": {
         "exit": 1,
         "stdout": "",
-        "stderr": "folkways: ${TEAM} already has something where init writes its files:\n  CLAUDE.md (deleted here, still in git)\n  README.md (deleted here, still in git)\nNothing was changed. Move or rename these, commit that if git tracks them, then rerun.\n",
+        "stderr": "folkways: ${TEAM} already has something where init writes its files:\n  CLAUDE.md (not in the folder, but still in git)\n  README.md (not in the folder, but still in git)\nNothing was changed. Move or rename these, commit that if git tracks them, then rerun.\n",
         "unchanged": true,
         "git": [
           {

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -317,4 +318,43 @@ func TestInitRefusesGitEnvironment(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	checkSame(t, before, snapshot(t, other))
+}
+
+// In a cone-mode sparse checkout git add stages the top-level files, then fails on the rest.
+func TestInitExistingPartialAddRestoresIndex(t *testing.T) {
+	dir := dirtyRepo(t)
+	run(t, dir, "sparse-checkout", "set", "--cone", "src")
+	before := snapshot(t, dir)
+	_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
+	if err == nil || !strings.HasPrefix(err.Error(), "git add failed; removed what init created:\n") {
+		t.Fatalf("err = %v, want git add's refusal", err)
+	}
+	checkSame(t, before, snapshot(t, dir))
+}
+
+// Ctrl-C or a kill during the commit cleans up like any other failure.
+func TestInitExistingInterruptedRestoresEverything(t *testing.T) {
+	dir := dirtyRepo(t)
+	// The hook's grandparent is this process: Ctrl-C reaches folkways and git, as in a terminal.
+	write(t, dir, map[string]string{".git/hooks/pre-commit": "#!/bin/sh\nkill -INT " + strconv.Itoa(os.Getpid()) + " $PPID\nsleep 1\n"})
+	before := snapshot(t, dir)
+	_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
+	if err == nil || strings.Contains(err.Error(), "folkways.yaml") {
+		t.Fatalf("err = %v, want a short failure", err)
+	}
+	checkSame(t, before, snapshot(t, dir))
+}
+
+// git rebase --abort would drop an init commit made during the rebase, and the scaffold with it.
+func TestInitExistingRefusesDuringRebase(t *testing.T) {
+	dir := dirtyRepo(t)
+	run(t, dir, "commit", "-q", "-a", "-m", "second")
+	t.Setenv("GIT_SEQUENCE_EDITOR", "sed -i.bak s/^pick/edit/")
+	run(t, dir, "rebase", "-q", "-i", "HEAD~")
+	before := snapshot(t, dir)
+	_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
+	if err == nil || !strings.Contains(err.Error(), "rebase") {
+		t.Errorf("err = %v, want a refusal that names the rebase", err)
+	}
+	checkSame(t, before, snapshot(t, dir))
 }
