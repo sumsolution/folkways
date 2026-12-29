@@ -1,0 +1,23 @@
+{
+  "description": "#81: sync adopts a repo that has folkways.yaml and no manifest or other framework files",
+  "steps": [
+    {
+      "files": { "folkways.yaml": "team: Example Team\n", "AGENTS.md": "@.folkways/instructions.md\n" },
+      "git": [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "team repo"]]
+    },
+    {
+      "args": ["sync"],
+      "expect": {
+        "stdout": "Synced folkways ${VERSION}. Review with git status, then commit.\n",
+        "stderr": "",
+        "files": {
+          "folkways.yaml": "team: Example Team\n",
+          ".folkways/manifest.json": true,
+          ".folkways/instructions.md": true,
+          ".claude/settings.json": true,
+          ".claude/skills/setup/SKILL.md": true
+        }
+      }
+    }
+  ]
+}

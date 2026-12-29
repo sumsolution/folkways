@@ -49,7 +49,9 @@ Code and Copilot CLI both expand `@` imports there. `CLAUDE.md` is just `@AGENTS
 
 ## What sync does
 
-`folkways sync`, run inside the team repo, copies the files of the **running** `folkways` version:
+`folkways sync`, run inside the team repo, copies the files of the **running** `folkways` version. In a repo
+with neither `folkways.yaml` nor `.folkways/manifest.json` it refuses, even with `--force`, and writes
+nothing. Otherwise it:
 
 1. **Checks for edits.** Every file in `.folkways/manifest.json` is compared against its sha256. Files
    added inside a framework skill folder count too. If anything changed, sync **stops**, lists the files,

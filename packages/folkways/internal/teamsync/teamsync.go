@@ -30,6 +30,9 @@ const stagePrefix = ".folkways-sync-"
 
 const settingsPath = ".claude/settings.json"
 
+// configFile is the team's config. A repo that has it but no manifest is adopting folkways.
+const configFile = "folkways.yaml"
+
 // ops is the seam the atomicity tests replace.
 var ops = files.OS
 
@@ -515,7 +518,8 @@ func mergedSettings(team string, fsys fs.FS) (string, error) {
 	return settings.Stringify(merged) + "\n", nil
 }
 
-// Sync copies b's files into the team repo at team. It does not commit.
+// Sync copies b's files into the team repo at team. It does not commit. A repo with neither folkways.yaml nor
+// a manifest isn't a team repo: Sync refuses it, Force or not, and writes nothing.
 func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 	entries, err := os.ReadDir(team)
 	if err != nil {
@@ -530,6 +534,10 @@ func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 	m, err := manifest.Read(team)
 	if err != nil {
 		return Result{}, err
+	}
+	if m == nil && !exists(filepath.Join(team, configFile)) {
+		return Result{}, clierr.New("%s isn't a brain repo: it has no %s and no %s. Nothing was written.\n"+
+			"Run sync in your brain repo, or create one with 'folkways init <path>'.", team, configFile, manifest.Path)
 	}
 	discarded := []string{}
 	if m != nil {
@@ -657,7 +665,7 @@ func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 	}
 
 	warnings := append(overlayWarnings, hooks.Warnings()...)
-	if !exists(filepath.Join(team, "folkways.yaml")) {
+	if !exists(filepath.Join(team, configFile)) {
 		warnings = append(warnings, "no folkways.yaml; the hooks stay silent until the repo has one.")
 	}
 	agents, err := os.ReadFile(filepath.Join(team, "AGENTS.md"))

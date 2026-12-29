@@ -1,5 +1,5 @@
 {
-  "description": "sync.test.ts 'sync after an interrupted sync' > 'refuses and says how to recover' (with and without --force)",
+  "description": "sync.test.ts 'sync after an interrupted sync' > 'refuses and says how to recover' (with and without --force, and when the interrupted sync had moved the manifest away)",
   "steps": [
     {
       "args": [
@@ -32,6 +32,21 @@
         "exit": 1,
         "stdout": "",
         "stderr": "re:interrupted[\\s\\S]*\\.folkways-sync-abc123",
+        "unchanged": true
+      }
+    },
+    {
+      "files": {
+        "folkways.yaml": null,
+        ".folkways/manifest.json": null
+      },
+      "args": [
+        "sync"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "re:^folkways: a previous sync was interrupted",
         "unchanged": true
       }
     }

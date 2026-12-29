@@ -4,7 +4,8 @@ Every `it` in `packages/cli/test/{sync,settings,overlays}.test.ts` (at `165ec4c`
 [../../README.md](../../README.md#history)), mapped to the fixture(s) in this folder or
 to the reason it is skipped. `it.each` tables are one row with all their cases. Fixtures run the real
 framework content (`packages/content`), not the synthetic `makePackage` content the TS tests use.
-The seed `fresh-scaffold` also pins a plain sync.
+The seed `fresh-scaffold` also pins a plain sync. Not from a TS test ([#81](https://github.com/sumsolution/folkways/issues/81)):
+`refuses-repo-without-folkways`, `adopt-repo-with-only-folkways-yaml`, `from-worktree`.
 
 Fixtures that edit the manifest (a version bump, a dropped entry) do it with a `git -c alias.edit='!sed ...'` step,
 because the harness has no edit-in-place and fixtures can't compute sha256 for a hand-written manifest.
