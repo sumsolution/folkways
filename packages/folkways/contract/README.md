@@ -105,14 +105,16 @@ change them here and in the fixtures together.
   A push that only deletes remote refs sends no commits and needs no review: a named remote, then either refs with
   `--delete`/`-d` or only `:ref` refspecs, and no option beyond `-f`, `-q`, `-v`, `-n`, `--porcelain`, `--atomic` and
   `--no-verify` (long forms too). Anything else is gated, including a delete next to a normal refspec, a bare `:`,
-  `--tags`, `--mirror`, `--prune`, and a word with a glob or an unknown expansion. Push approval still applies to deletes.
+  `--tags`, `--mirror`, `--prune`, and any word with a glob or an expansion, known or not (`--delete "$B"`): a variable
+  may hold something else by then. `push.followTags` in git config isn't checked: with only deletes, git sends just
+  annotated tags of commits the remote already has. Push approval still applies to deletes.
 - `git push` approval ([ADR 0014](../../../docs/adr/0014-brain-pushes-without-asking.md)): `push.brain` in the brain
   repo and its worktrees, `push.app` elsewhere; `always`, `default-branch` or `never`. Defaults: `brain: never`,
   `app: always`, and `brain: always` when `mode: solo`; `.local/me.yaml` `push.brain` / `push.app` replace the team values,
   stricter or looser. `always` prints an `ask` decision;
   `default-branch` asks when a destination is the remote's default branch (`refs/remotes/<remote>/HEAD`, else
   `master` when the remote has it and no `main`, else `main`), or isn't known (`--all`, `--mirror`, an unresolved word). The destination comes from the refspecs
-  (`src:dst`, `+`, `refs/heads/`, a bare `HEAD` is the current branch), else the branch's upstream, else the
+  (`src:dst`, `+`, `refs/heads/` or `heads/`, a bare `HEAD` is the current branch), else the branch's upstream, else the
   current branch. A deny wins over an ask.
 - In the brain repo, with `push.knowledge: pr` (the default, `direct` when `mode: solo`), a push to the default branch
   whose new commits (`<remote>/<default>..<src>`) change `knowledge/` is denied: knowledge lands by PR.

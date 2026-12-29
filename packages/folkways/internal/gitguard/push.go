@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sumsolution/folkways/packages/folkways/internal/team"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // verdict is git-guard's answer for a command line: deny wins over ask; both empty allows.
@@ -76,7 +77,7 @@ func parsePush(dir string, args []arg) pushTarget {
 		if src == "" {
 			src = "HEAD" // a deletion (`:branch`) is checked like a push of HEAD: approval still applies
 		}
-		dst = strings.TrimPrefix(dst, "refs/heads/")
+		dst = strings.TrimPrefix(strings.TrimPrefix(dst, "refs/"), "heads/")
 		if dst == "" {
 			return pushTarget{}
 		}
@@ -91,14 +92,17 @@ var pushOptSameRefs = map[string]bool{"-f": true, "--force": true, "-q": true, "
 
 // onlyDeletes reports whether `git push args...` can only delete remote refs, so no commit leaves the machine:
 // it names a remote, and every ref is a `:ref` refspec or comes with --delete. Any word or option it isn't sure
-// about makes it false, so the review gate stays on: --tags and --follow-tags send tags next to a delete, a bare
-// `:` pushes matching branches, and `:path:dst` pushes a file from the index.
+// about makes it false, so the review gate stays on: --tags sends tags next to a delete, a bare `:` pushes matching
+// branches, and `:path:dst` pushes a file from the index. push.followTags in git config isn't checked: with only
+// deletes it sends tags of commits the remote already has.
 func onlyDeletes(args []arg) bool {
 	del := false
 	var pos []string
 	for _, a := range args {
 		switch v := a.val; {
-		case !a.ok || strings.ContainsAny(v, "*?[("): // the shell may turn a glob into other words
+		// A resolved expansion isn't enough: the walker can miss a change to a variable or to IFS. The shell may
+		// also turn a glob into other words, and reads a `$` across a line continuation the parser takes literally.
+		case !a.ok || !plainText(a.w.Parts) || strings.ContainsAny(v, "*?[$"):
 			return false
 		case v == "-d" || v == "--delete":
 			del = true
@@ -118,6 +122,26 @@ func onlyDeletes(args []arg) bool {
 			ref, deletes = strings.CutPrefix(strings.TrimPrefix(spec, "+"), ":")
 		}
 		if !deletes || ref == "" || strings.Contains(ref, ":") {
+			return false
+		}
+	}
+	return true
+}
+
+// plainText reports whether word parts hold only literal and quoted text, with no expansion.
+func plainText(parts []syntax.WordPart) bool {
+	for _, p := range parts {
+		switch p := p.(type) {
+		case *syntax.Lit:
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+		case *syntax.DblQuoted:
+			if p.Dollar || !plainText(p.Parts) {
+				return false
+			}
+		default:
 			return false
 		}
 	}

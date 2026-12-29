@@ -365,8 +365,8 @@ func TestDeleteOnlyPushSkipsTheReviewGate(t *testing.T) {
 		"git push origin :old :refs/tags/v1",
 		"git push origin +:old",
 		"git push -q --no-verify --force origin :old",
-		"B=old; git push origin --delete $B",
-		`B=old; git push origin ":$B"`,
+		`git push origin --delete 'old' "older"`,
+		`git push origin ":old" :'older'`,
 		"git push origin :old && git push origin --delete older",
 	} {
 		if got := evaluate(cmd, r.app, cfg); got != (verdict{}) {
@@ -421,6 +421,19 @@ func TestPushThatMaySendCommitsKeepsTheReviewGate(t *testing.T) {
 		"git push origin :{old,HEAD:feature}",
 		"git push origin --delete *",
 		"git push origin --delete o?d [o]ld",
+		"git push origin :$\\\n!", // bash reads the empty $! and passes a bare `:`
+		// expansions: git-guard's value may not be the one the shell uses
+		"B=old; git push origin --delete $B",
+		`git push origin "${REF:-:old}"`,
+		"Y=$(echo ' HEAD'); git push origin :old${Y:-}",
+		"Y=$(echo 1); git push origin :old${Y:+ HEAD}",
+		"for b in old HEAD; do git push origin ${b:-:old}; done",
+		`set -- er HEAD; git push origin :old"$@"`,
+		"export IFS=,; X=':old,HEAD'; git push origin $X",
+		"export IFS=,; X='old,--no-delete'; git push origin --delete $X",
+		`X=:old; for i in 1 2; do git push origin "$X"; X=HEAD:new; done`,
+		"readonly X=HEAD:new\nX=:old\ngit push origin \"$X\"",
+		`declare "-n" Y=X; X=:old; Y=HEAD:new; git push origin "$X"`,
 		// another push on the line
 		"git push origin :old && git push",
 		"git push origin :old; git push origin HEAD",
@@ -443,7 +456,8 @@ func TestDeleteOnlyPushStillAsksForApproval(t *testing.T) {
 		}
 	}
 	cfg.Team.Push = map[string]string{"app": "default-branch"}
-	for _, cmd := range []string{"git push origin --delete main", "git push origin :main", "git push origin :old :main"} {
+	for _, cmd := range []string{"git push origin --delete main", "git push origin :main", "git push origin :old :main",
+		"git push origin :refs/heads/main", "git push origin :heads/main", "git push origin -d heads/main"} {
 		if got := evaluate(cmd, r.app, cfg); got.deny != "" || got.ask == "" {
 			t.Errorf("%s: got %+v, want the default-branch ask", cmd, got)
 		}
