@@ -200,12 +200,12 @@ func isBrain(dir string, cfg team.Config) bool {
 	return err1 == nil && err2 == nil && sameDir(a, b)
 }
 
-// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate unless the push only
-// deletes refs; in the brain, no knowledge/ change goes straight to the default branch unless push.knowledge is
-// direct; then push.brain or push.app decides whether to ask.
-func checkPushVerdict(dir string, args []arg, cfg team.Config) verdict {
+// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate unless deletes says the
+// push only deletes refs; in the brain, no knowledge/ change goes straight to the default branch unless
+// push.knowledge is direct; then push.brain or push.app decides whether to ask.
+func checkPushVerdict(dir string, args []arg, deletes bool, cfg team.Config) verdict {
 	brain := isBrain(dir, cfg)
-	if !brain && !onlyDeletes(args) {
+	if !brain && !deletes {
 		if reason := checkPush(dir, cfg); reason != "" {
 			return verdict{deny: reason}
 		}

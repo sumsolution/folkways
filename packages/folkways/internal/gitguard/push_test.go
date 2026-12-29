@@ -368,6 +368,10 @@ func TestDeleteOnlyPushSkipsTheReviewGate(t *testing.T) {
 		`git push origin --delete 'old' "older"`,
 		`git push origin ":old" :'older'`,
 		"git push origin :old && git push origin --delete older",
+		"git push origin --delete old 2>&1",
+		"git push origin --delete old >/dev/null 2>&-",
+		"git push origin --delete old 2>&1 | tail -3",
+		"git push origin --delete old &> out.txt",
 	} {
 		if got := evaluate(cmd, r.app, cfg); got != (verdict{}) {
 			t.Errorf("%s: got %+v, want nothing", cmd, got)
@@ -437,6 +441,13 @@ func TestPushThatMaySendCommitsKeepsTheReviewGate(t *testing.T) {
 		"export HOME=--no-delete; git push origin -d old ~",
 		"OLDPWD=--no-delete; git push origin -d old ~-",
 		"export HOME=--no-delete; git push origin -d old {~,}",
+		// words the parser and bash split differently: `>&-word` closes the descriptor and passes word
+		"git push origin :old >& -HEAD",
+		"git push origin :old 2>&-HEAD:feature",
+		"git push origin :old <&-HEAD:feature",
+		"git push origin :old && >&-git push origin HEAD",
+		"git push origin :old >\r HEAD:feature",
+		"git push origin -d old \r# ; git push origin HEAD:feature",
 		// another push on the line
 		"git push origin -d old \\\r\ngit push origin HEAD", // bash ends the line at backslash-CR-LF
 		"git push origin :old && git push",

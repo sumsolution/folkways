@@ -25,6 +25,7 @@ type walker struct {
 	reason string
 	ask    string // the first ask reason; a deny anywhere wins
 	cds    int    // cd, pushd and popd commands walked so far
+	odd    bool   // oddLine: no push skips the review gate as a delete
 }
 
 // list walks statements in order. top is true where a `cd` is tracked: a top-level `&&` or `;` chain,
@@ -347,7 +348,7 @@ func (w *walker) git(words []*syntax.Word, assigns []*syntax.Assign, cur cwd) ve
 	case !cur.known:
 		return verdict{}
 	case sub == "push":
-		return checkPushVerdict(cur.dir, rest, w.cfg)
+		return checkPushVerdict(cur.dir, rest, !w.odd && onlyDeletes(rest), w.cfg)
 	case mainGuard[sub]:
 		return verdict{deny: checkMainClone(sub, cur.dir, w.cfg)}
 	}

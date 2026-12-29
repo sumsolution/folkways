@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	header    = regexp.MustCompile(`^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(([a-z0-9._-]+)\))?!?: \S`)
-	mainGuard = map[string]bool{"checkout": true, "switch": true, "pull": true, "reset": true, "rebase": true}
+	header     = regexp.MustCompile(`^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(([a-z0-9._-]+)\))?!?: \S`)
+	descriptor = regexp.MustCompile(`^(?:\d+|-)$`) // the operand of `2>&1` or `2>&-`
+	mainGuard  = map[string]bool{"checkout": true, "switch": true, "pull": true, "reset": true, "rebase": true}
 )
 
 // Run checks the Bash command of a PreToolUse payload and prints a deny decision when a rule is broken.
@@ -41,8 +42,6 @@ func checkCommand(cmd, payloadCwd string, cfg team.Config) string {
 // evaluate checks every git command of a command line: the first deny reason, else the first ask reason.
 // A line that does not parse is allowed: git-guard catches mistakes, it is not a shell.
 func evaluate(cmd, payloadCwd string, cfg team.Config) verdict {
-	// The parser joins lines at backslash-CR-LF; bash ends the command there. The space makes them agree.
-	cmd = strings.ReplaceAll(cmd, "\\\r\n", "\\\r \n")
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
 	if err != nil {
 		return verdict{}
@@ -52,12 +51,26 @@ func evaluate(cmd, payloadCwd string, cfg team.Config) verdict {
 		dir, _ = os.Getwd()
 	}
 	home, _ := os.UserHomeDir()
-	w := &walker{cfg: cfg, res: newResolver(home)}
+	w := &walker{cfg: cfg, res: newResolver(home), odd: oddLine(cmd, file)}
 	w.list(file.Stmts, cwd{dir, dir != ""}, true)
 	if w.reason != "" {
 		return verdict{deny: w.reason}
 	}
 	return verdict{ask: w.ask}
+}
+
+// oddLine reports whether bash may split the words of a line differently from the parser: it has a control
+// character (the parser skips a CR, bash keeps it), or `>&-word`, where bash closes the descriptor and passes word
+// to the command.
+func oddLine(cmd string, file *syntax.File) bool {
+	odd := strings.ContainsFunc(cmd, func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' })
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if r, ok := n.(*syntax.Redirect); ok && (r.Op == syntax.DplOut || r.Op == syntax.DplIn) {
+			odd = odd || !descriptor.MatchString(r.Word.Lit())
+		}
+		return true
+	})
+	return odd
 }
 
 // Commit options that take an operand. A short one in a cluster (`-Skey`, `-Fmsg.txt`) takes the rest of the
