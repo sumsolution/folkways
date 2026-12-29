@@ -30,10 +30,11 @@ changes go by PR unless the team sets `push.knowledge: direct` ([ADR 0014](../ad
 
 ## Solo repos
 
-One person can use folkways too, from their own **brain repo**: like a team repo, it's where sessions
-start and knowledge, state and efforts build up across every project, and it holds no code. Code changes happen in worktrees of the project repos. A solo repo is the team layout
-with one layer removed: what lives in `people/<handle>/` in a team repo lives at the repo root (`work/`, `inbox/`). There's no handle, no `efforts/` and nothing to promote.
-Skills call that folder the **personal root**.
+One person can use folkways too, from their own **brain repo**: like a team repo, it's where sessions start
+and knowledge, state and efforts build up across every project, and it holds no code. Code changes happen in
+worktrees of the project repos. A solo repo is the team layout with one layer removed: what lives in
+`people/<handle>/` in a team repo lives at the repo root (`work/`, `inbox/`). There's no handle, no `efforts/`
+and nothing to promote. Skills call that folder the **personal root**.
 
 A repo is set up when it has a `folkways.yaml`. Without one, the hooks stay quiet: the first session
 points to the brain repo and offers `setup` once, and after that they say nothing.

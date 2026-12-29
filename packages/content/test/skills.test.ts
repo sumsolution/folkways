@@ -191,6 +191,11 @@ describe('solo brain repo', () => {
     expect(setup).toMatch(/in the brain repo folder from step 1/);
     expect(setup).toMatch(/git -C <brain repo>/);
   });
+  it('setup makes a solo repo with folkways init, which brings the skills and hooks', () => {
+    const solo = /^## Solo [^]*?(?=^## )/m.exec(read(skillFile('setup')))![0];
+    expect(solo).toContain('`folkways init <dir>`');
+    expect(solo).not.toMatch(/`git init`/);
+  });
   it('setup asks a solo brain repo for its repos', () => {
     expect(read(skillFile('setup'))).toMatch(/^\| Repos \(solo and team\)/m);
   });

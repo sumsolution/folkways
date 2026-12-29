@@ -49,19 +49,21 @@ The session-start hook puts these values in the session context; read `folkways.
 
 ## Solo {#solo}
 
-1. **Pick the folder.** The brain repo is never a code repo. If the current folder is empty, offer to
-   use it; otherwise ask where the new one goes (for example `~/brain`) and create it on approval.
-   `git init` it if it isn't a repo. Every later step works in that folder, not the session's.
+1. **Pick the folder.** The brain repo is never a code repo. If `folkways init` made the current repo and
+   it isn't a team's, offer to use it; otherwise ask where the new one goes (for example `~/brain`) and run
+   `folkways init <dir>` on approval: it adds the skills and hooks, and makes the first commit. Every later
+   step works in that folder, not the session's.
 2. **Interview** the solo rows of [Interview](#interview): tracker and docs, the project repos, research
    sources, commit format, review trigger, context bands, which hooks to turn off. Skip clusters the
    user doesn't use.
 3. **Ask for `projects_dir`,** the absolute folder that holds the project clones (`~` is not reliably
    expanded). In a solo repo too, `projects_dir` is required: worktrees and the clone guard depend on it.
 4. **Show the files** in full and write them on approval, in the brain repo folder from step 1 (the
-   session's folder only if that's the one picked): `folkways.yaml` with `mode: solo`,
-   `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`), and a `.gitignore` holding `.local/`.
-   Create nothing else; folders appear on first use.
-5. **Commit `folkways.yaml` and `.gitignore` on approval** with `git -C <brain repo>`. Tell the user to
+   session's folder only if that's the one picked): `folkways.yaml` with `mode: solo` and no `team` or
+   `members`, and `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`). Offer to delete the
+   scaffold's `people/` and `efforts/`, which a solo repo doesn't use. Create nothing else; folders appear
+   on first use.
+5. **Commit those changes on approval** (`.local/` is ignored) with `git -C <brain repo>`. Tell the user to
    start sessions from the brain repo from now on; the hooks follow `folkways.yaml` from the next
    session there. Solo needs no `onboard`.
 

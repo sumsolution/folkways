@@ -100,9 +100,11 @@ brain repo, then answer a few questions: where your project clones live, which r
 format, review gate, which hooks to turn off. It writes `folkways.yaml` with `mode: solo` and `.local/me.yaml`
 (`.local/` stays on your machine), and commits on your approval.
 
+`setup` offers to delete `people/` and `efforts/`, which `init` scaffolds for teams and a solo repo doesn't use.
+
 Or by hand: in `folkways.yaml`, set `mode: solo` and delete `team` and `members`; put
-`projects_dir: /Users/alex/projects` (an absolute path) in `.local/me.yaml`. `init` scaffolds the team layout, and
-a solo repo doesn't use `people/` or `efforts/`, so you can delete both.
+`projects_dir: /Users/alex/projects` (an absolute path) in `.local/me.yaml`.
+Delete `people/` and `efforts/` if you like.
 
 From then on, start sessions in the brain repo; code changes happen in worktrees of your projects. Folders such as
 `work/` and `inbox/` appear when a skill first needs them.
