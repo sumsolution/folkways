@@ -14,8 +14,8 @@ import (
 )
 
 // hookEntryFindings reports the folkways hook entries in .claude/settings.json (data) whose command can't run,
-// without running any. A bare `folkways` is left to hooks.Warnings: off PATH, the synced guard exits quietly
-// (ADR 0012). Entries of unexpected shape, and commands doctor can't read without running them, get no finding.
+// without running any. Only programs given as a path count: a bare `folkways` off PATH is hooks.Warnings' (ADR 0012).
+// Entries of unexpected shape, and commands doctor can't read without running them, get no finding.
 func hookEntryFindings(team, home string, data []byte) []Finding {
 	v, err := settings.Parse(data)
 	if err != nil {
@@ -70,7 +70,11 @@ func get(o *settings.Object, key string) any {
 // or `<path>/folkways-hook <name>`, alone or behind the synced guard. ok is false for any other command.
 func folkwaysHook(command, team, home string) (program, name string, ok bool) {
 	file, err := syntax.NewParser().Parse(strings.NewReader(command), "")
-	if err != nil || len(file.Stmts) == 0 || len(file.Stmts) > 1 && !settings.IsFrameworkHook(command) {
+	if err != nil {
+		return "", "", false
+	}
+	// The synced guard is a statement of its own.
+	if n := len(file.Stmts); n != 1 && (n != 2 || !strings.HasPrefix(command, settings.FrameworkHookPrefix)) {
 		return "", "", false
 	}
 	call, isCall := file.Stmts[len(file.Stmts)-1].Cmd.(*syntax.CallExpr)
@@ -113,14 +117,8 @@ func folkwaysHook(command, team, home string) (program, name string, ok bool) {
 
 // cannotRun says why the shell can't start program from the team repo, or "" when it can.
 func cannotRun(program, team string) string {
-	if program == "folkways" {
-		return ""
-	}
 	if !strings.Contains(program, "/") {
-		if _, err := exec.LookPath(program); err != nil {
-			return program + " isn't on PATH"
-		}
-		return ""
+		return "" // found on PATH, which differs by machine
 	}
 	path := program
 	if !filepath.IsAbs(path) {

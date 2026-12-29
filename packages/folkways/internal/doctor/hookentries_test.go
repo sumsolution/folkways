@@ -32,7 +32,8 @@ func TestHookEntryFindings(t *testing.T) {
 		{"$HOME", `"$HOME"/bin/folkways hook x`, nil}, // exists, below
 		{"~", "~/bin/folkways-hook x", dead("the x hook (Stop)", "HOME/bin/folkways-hook doesn't exist", remove)},
 		{"a folder", "dir/folkways hook x", dead("the x hook (Stop)", "dir/folkways isn't executable", remove)},
-		{"a bare folkways-hook, not on PATH", "folkways-hook x", dead("the x hook (Stop)", "folkways-hook isn't on PATH", remove)},
+		{"a bare folkways-hook: PATH differs by machine and by entry", "folkways-hook x", nil},
+		{"more than one command behind the guard", guard + "cd node_modules; .bin/folkways-hook x", nil},
 		{"a variable doctor can't know", `"$CLAUDE_PLUGIN_ROOT"/bin/folkways-hook x`, nil},
 		{"a command substitution, never run", `"$(touch ran)"/folkways-hook x`, nil},
 		{"not valid shell", gone + " 'x", nil},
