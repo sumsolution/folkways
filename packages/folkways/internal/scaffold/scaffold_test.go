@@ -345,16 +345,72 @@ func TestInitExistingInterruptedRestoresEverything(t *testing.T) {
 	checkSame(t, before, snapshot(t, dir))
 }
 
-// git rebase --abort would drop an init commit made during the rebase, and the scaffold with it.
-func TestInitExistingRefusesDuringRebase(t *testing.T) {
+// A signal after git has made the commit must not undo half of it.
+func TestInitExistingInterruptedAfterCommitSucceeds(t *testing.T) {
 	dir := dirtyRepo(t)
-	run(t, dir, "commit", "-q", "-a", "-m", "second")
-	t.Setenv("GIT_SEQUENCE_EDITOR", "sed -i.bak s/^pick/edit/")
-	run(t, dir, "rebase", "-q", "-i", "HEAD~")
-	before := snapshot(t, dir)
-	_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
-	if err == nil || !strings.Contains(err.Error(), "rebase") {
-		t.Errorf("err = %v, want a refusal that names the rebase", err)
+	write(t, dir, map[string]string{".git/hooks/post-commit": "#!/bin/sh\nkill -INT " + strconv.Itoa(os.Getpid()) + " $PPID\nsleep 1\n"})
+	status := run(t, dir, "status", "--porcelain")
+	if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err != nil {
+		t.Fatal(err)
 	}
-	checkSame(t, before, snapshot(t, dir))
+	if got := run(t, dir, "log", "--format=%s"); got != "chore(folkways): init at 1.2.3\nmine" {
+		t.Errorf("log = %q", got)
+	}
+	if got := run(t, dir, "status", "--porcelain"); got != status {
+		t.Errorf("status = %q, want %q", got, status)
+	}
+}
+
+// Git skips reading a file whose size and time match the index, unless the index is as recent as the file.
+// So the restored index keeps its time, or a same-second edit of the same size would stop showing.
+func TestInitExistingRestoredIndexKeepsItsTime(t *testing.T) {
+	dir := dirtyRepo(t)
+	write(t, dir, map[string]string{".git/hooks/pre-commit": "#!/bin/sh\nexit 1\n"})
+	index := filepath.Join(dir, ".git/index")
+	before, err := os.Stat(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err == nil {
+		t.Fatal("Init succeeded with a failing hook")
+	}
+	after, err := os.Stat(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Errorf("index time = %v, want %v", after.ModTime(), before.ModTime())
+	}
+}
+
+// A commit would end, or be dropped by, whatever git is in the middle of.
+func TestInitExistingRefusesUnfinishedGitOperation(t *testing.T) {
+	for name, args := range map[string][][]string{
+		"rebase":       {{"rebase", "-q", "-i", "HEAD~"}},
+		"merge":        {{"merge", "-q", "--no-commit", "--no-ff", "side"}},
+		"squash merge": {{"merge", "-q", "--squash", "side"}},
+		"revert":       {{"revert", "--no-commit", "HEAD"}},
+		"cherry-pick":  {{"cherry-pick", "--no-commit", "side"}},
+		"bisect":       {{"bisect", "start"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := dirtyRepo(t)
+			run(t, dir, "commit", "-q", "-a", "-m", "second")
+			run(t, dir, "checkout", "-q", "-b", "side")
+			write(t, dir, map[string]string{"side.txt": "side\n"})
+			run(t, dir, "add", "side.txt")
+			run(t, dir, "commit", "-q", "-m", "side")
+			run(t, dir, "checkout", "-q", "trunk")
+			t.Setenv("GIT_SEQUENCE_EDITOR", "sed -i.bak s/^pick/edit/")
+			for _, a := range args {
+				run(t, dir, a...)
+			}
+			before := snapshot(t, dir)
+			_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
+			if err == nil || !strings.Contains(err.Error(), "in the middle of") {
+				t.Errorf("err = %v, want a refusal", err)
+			}
+			checkSame(t, before, snapshot(t, dir))
+		})
+	}
 }

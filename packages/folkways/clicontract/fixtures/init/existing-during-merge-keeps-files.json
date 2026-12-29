@@ -58,7 +58,7 @@
         "stdout": "",
         "unchanged": true,
         "exit": 1,
-        "stderr": "re:^folkways: git commit failed; removed what init created:\n.*merge",
+        "stderr": "folkways: git in ${TEAM} is in the middle of a merge, rebase or similar (${TEAM}/.git/MERGE_HEAD exists). Finish or abort it, then rerun. Nothing was changed.\n",
         "git": [
           {
             "args": [

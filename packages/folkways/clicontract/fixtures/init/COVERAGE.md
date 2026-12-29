@@ -31,7 +31,7 @@ Removed with npm: the Go CLI has no package-manager code.
 ## Existing folders (#82)
 
 Not from a TS test ([#82](https://github.com/sumsolution/folkways/issues/82)). Links, a locked index, a sparse
-checkout, an interrupt, a rebase, worktrees, a broken `.git` and the byte-for-byte state of `.git` after a failure are Go unit tests (`scaffold_test.go`).
+checkout, an interrupt, an unfinished rebase or revert, worktrees, a broken `.git` and the byte-for-byte state of `.git` after a failure are Go unit tests (`scaffold_test.go`).
 
 | Case | Fixture |
 |---|---|

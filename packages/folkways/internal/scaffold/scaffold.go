@@ -70,9 +70,10 @@ func Init(path string, b bundle.Bundle, opts Options) (string, error) {
 		return "", err
 	}
 
-	// Ctrl-C or a kill must clean up too. A running git gets the terminal's Ctrl-C itself and fails.
+	// A signal must not stop init halfway: it cleans up, or finishes when git already has the commit in hand. A
+	// running git gets the terminal's Ctrl-C itself and fails.
 	interrupt := make(chan os.Signal, 1)
-	signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupt)
 
 	if !existed {
@@ -157,14 +158,15 @@ func checkRepo(dest string) error {
 	if errA != nil || errB != nil || !os.SameFile(a, b) {
 		return clierr.New("%s has a .git, but git uses %s as the repo's folder. Nothing was changed.", dest, top)
 	}
-	// Git itself refuses the init commit during a merge or cherry-pick, but not during a rebase, and
-	// `git rebase --abort` would then remove everything init wrote.
-	rebase, err := gitPaths(dest, "rebase-merge", "rebase-apply")
+	// A commit would end a merge, revert or cherry-pick, and aborting a rebase or bisect would drop it.
+	unfinished, err := gitPaths(dest, "rebase-merge", "rebase-apply", "sequencer", "MERGE_HEAD", "CHERRY_PICK_HEAD",
+		"REVERT_HEAD", "MERGE_MSG", "SQUASH_MSG", "BISECT_LOG")
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(rebase, lexists) {
-		return clierr.New("%s is in the middle of a git rebase, and aborting it would remove what init commits. Finish or abort the rebase, then rerun.", dest)
+	if i := slices.IndexFunc(unfinished, lexists); i >= 0 {
+		return clierr.New("git in %s is in the middle of a merge, rebase or similar (%s exists). Finish or abort it, then rerun. Nothing was changed.",
+			dest, unfinished[i])
 	}
 	return nil
 }
@@ -355,11 +357,16 @@ func commit(dest, message string, paths []string) error {
 		}
 		saved = append(saved, f)
 	}
+	head, _ := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD") // "" before the first commit
 	// -f: the user's own ignore rules may cover a scaffold path. A failed add can still have staged some paths.
 	for _, args := range [][]string{{"add", "-f", "--"}, {"commit", "-q", "-m", message, "--"}} {
 		_, err := git.Run(dest, append(args, paths...)...)
 		if err == nil {
 			continue
+		}
+		// Git can fail after it made the commit, e.g. on Ctrl-C in a post-commit hook. Then init is done.
+		if now, err := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD"); err == nil && now != head {
+			return nil
 		}
 		msg := "git " + args[0] + " failed; removed what init created:\n" + reason(err)
 		for _, f := range saved {
@@ -416,6 +423,10 @@ func (f savedFile) restore() error {
 		return err
 	}
 	if err := os.Chmod(tmp, f.info.Mode().Perm()); err != nil {
+		return err
+	}
+	// Git trusts file times older than the index's: a newer index would hide a user's edit made just before.
+	if err := os.Chtimes(tmp, f.info.ModTime(), f.info.ModTime()); err != nil {
 		return err
 	}
 	return os.Rename(tmp, f.path)
