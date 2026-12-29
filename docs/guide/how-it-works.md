@@ -97,7 +97,7 @@ So the review runs in a **fresh process**:
 |---|---|
 | `on-demand` | Only when asked |
 | `after-commit` | The `commit` skill runs it after each commit |
-| `pre-push` | `git-guard` blocks a project repo's push until a review covers HEAD; the brain repo pushes without one |
+| `pre-push` | `git-guard` blocks a project repo's push until a review covers HEAD; the brain repo pushes without one, and so does a push that only deletes remote branches |
 
 A review of an earlier commit still covers HEAD when every path changed since matches `review.skip_paths`
 ([doublestar](https://github.com/bmatcuk/doublestar#patterns) globs, default `docs/**`; `[]` turns it off). Only `folkways.yaml` sets it.

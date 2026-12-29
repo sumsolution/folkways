@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sumsolution/folkways/packages/folkways/internal/team"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // verdict is git-guard's answer for a command line: deny wins over ask; both empty allows.
@@ -76,13 +77,78 @@ func parsePush(dir string, args []arg) pushTarget {
 		if src == "" {
 			src = "HEAD" // a deletion (`:branch`) is checked like a push of HEAD: approval still applies
 		}
-		dst = strings.TrimPrefix(dst, "refs/heads/")
+		dst = strings.TrimPrefix(strings.TrimPrefix(dst, "refs/"), "heads/")
 		if dst == "" {
 			return pushTarget{}
 		}
 		t.refs = append(t.refs, [2]string{src, dst})
 	}
 	return t
+}
+
+// Push options that change nothing about which refs a push sends.
+var pushOptSameRefs = map[string]bool{"-f": true, "--force": true, "-q": true, "--quiet": true, "-v": true,
+	"--verbose": true, "-n": true, "--dry-run": true, "--porcelain": true, "--atomic": true, "--no-verify": true}
+
+// onlyDeletes reports whether `git push args...` can only delete remote refs, so no commit leaves the machine:
+// it names a remote, and every ref is a `:ref` refspec or comes with --delete. Any word or option it isn't sure
+// about makes it false, so the review gate stays on: --tags sends tags next to a delete, a bare `:` pushes matching
+// branches, and `:path:dst` pushes a file from the index. push.followTags in git config isn't checked: with only
+// deletes it sends tags of commits the remote already has.
+func onlyDeletes(args []arg) bool {
+	del := false
+	var pos []string
+	for _, a := range args {
+		switch v := a.val; {
+		// A resolved expansion isn't enough: the walker can miss a change to a variable, HOME or IFS.
+		case !a.ok || !plainText(a.w.Parts):
+			return false
+		case v == "-d" || v == "--delete":
+			del = true
+		case pushOptSameRefs[v]:
+		case strings.HasPrefix(v, "-"):
+			return false
+		default:
+			pos = append(pos, v)
+		}
+	}
+	if len(pos) < 2 {
+		return false
+	}
+	for _, spec := range pos[1:] {
+		ref, deletes := spec, true
+		if !del {
+			ref, deletes = strings.CutPrefix(strings.TrimPrefix(spec, "+"), ":")
+		}
+		if !deletes || ref == "" || strings.Contains(ref, ":") {
+			return false
+		}
+	}
+	return true
+}
+
+// plainText reports whether word parts hold only literal and quoted text. The parser leaves `~`, globs, braces and
+// a `$` it read as literal in the text, so those characters count as an expansion too.
+func plainText(parts []syntax.WordPart) bool {
+	for _, p := range parts {
+		switch p := p.(type) {
+		case *syntax.Lit:
+			if strings.ContainsAny(p.Value, "~*?[{$") {
+				return false
+			}
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+		case *syntax.DblQuoted:
+			if p.Dollar || !plainText(p.Parts) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // defaultBranch is the remote's default branch: refs/remotes/<remote>/HEAD, else "master" when the remote has
@@ -134,12 +200,12 @@ func isBrain(dir string, cfg team.Config) bool {
 	return err1 == nil && err2 == nil && sameDir(a, b)
 }
 
-// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate; in the brain, no
-// knowledge/ change goes straight to the default branch unless push.knowledge is direct; then push.brain or
-// push.app decides whether to ask.
-func checkPushVerdict(dir string, args []arg, cfg team.Config) verdict {
+// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate unless deletes says the
+// push only deletes refs; in the brain, no knowledge/ change goes straight to the default branch unless
+// push.knowledge is direct; then push.brain or push.app decides whether to ask.
+func checkPushVerdict(dir string, args []arg, deletes bool, cfg team.Config) verdict {
 	brain := isBrain(dir, cfg)
-	if !brain {
+	if !brain && !deletes {
 		if reason := checkPush(dir, cfg); reason != "" {
 			return verdict{deny: reason}
 		}

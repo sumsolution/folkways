@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	header    = regexp.MustCompile(`^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(([a-z0-9._-]+)\))?!?: \S`)
-	mainGuard = map[string]bool{"checkout": true, "switch": true, "pull": true, "reset": true, "rebase": true}
+	header     = regexp.MustCompile(`^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(([a-z0-9._-]+)\))?!?: \S`)
+	descriptor = regexp.MustCompile(`^[\d-]$`) // the operand of `2>&1` or `2>&-`
+	mainGuard  = map[string]bool{"checkout": true, "switch": true, "pull": true, "reset": true, "rebase": true}
 )
 
 // Run checks the Bash command of a PreToolUse payload and prints a deny decision when a rule is broken.
@@ -50,12 +51,27 @@ func evaluate(cmd, payloadCwd string, cfg team.Config) verdict {
 		dir, _ = os.Getwd()
 	}
 	home, _ := os.UserHomeDir()
-	w := &walker{cfg: cfg, res: newResolver(home)}
+	w := &walker{cfg: cfg, res: newResolver(home), odd: oddLine(cmd, file)}
 	w.list(file.Stmts, cwd{dir, dir != ""}, true)
 	if w.reason != "" {
 		return verdict{deny: w.reason}
 	}
 	return verdict{ask: w.ask}
+}
+
+// oddLine reports whether bash may split the words of a line differently from the parser: it has a control
+// character (the parser skips a CR, bash keeps it), or a redirect that may leave bash a word for the command:
+// `>&-word` closes the descriptor and passes word, `2147483648>out` passes a number too big for a descriptor.
+func oddLine(cmd string, file *syntax.File) bool {
+	odd := strings.ContainsFunc(cmd, func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' })
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if r, ok := n.(*syntax.Redirect); ok {
+			copies := r.Op == syntax.DplOut || r.Op == syntax.DplIn
+			odd = odd || r.N != nil && len(r.N.Value) > 1 || copies && !descriptor.MatchString(r.Word.Lit())
+		}
+		return true
+	})
+	return odd
 }
 
 // Commit options that take an operand. A short one in a cluster (`-Skey`, `-Fmsg.txt`) takes the rest of the

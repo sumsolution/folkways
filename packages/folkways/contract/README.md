@@ -102,13 +102,21 @@ change them here and in the fixtures together.
   The brain repo itself is never gated: when the target repo shares the project dir's git common dir
   (the brain clone or any worktree of it; symlinks resolved, in either mode), the push passes without a
   review. Reviews are looked up in the brain clone and in each of its worktrees (`git worktree list`). A repo nested inside it has its own common dir and is still gated.
+  A push that only deletes remote refs sends no commits and needs no review: a named remote, then either refs with
+  `--delete`/`-d` or only `:ref` refspecs, and no option beyond `-f`, `-q`, `-v`, `-n`, `--porcelain`, `--atomic` and
+  `--no-verify` (long forms too). Anything else is gated, including a delete next to a normal refspec, a bare `:`,
+  `--tags`, `--mirror`, `--prune`, and any word with an unquoted glob or an expansion, known or not (`--delete "$B"`):
+  a variable may hold something else by then. So is a delete on a line with a CR or another control character, or with
+  a redirect that uses more than one-digit descriptors (`2>file`, `2>&1` and `2>&-` pass): bash may split the words
+  differently. `push.followTags` in git config isn't checked: with only deletes, git sends just annotated tags of
+  commits the remote already has. Push approval still applies to deletes.
 - `git push` approval ([ADR 0014](../../../docs/adr/0014-brain-pushes-without-asking.md)): `push.brain` in the brain
   repo and its worktrees, `push.app` elsewhere; `always`, `default-branch` or `never`. Defaults: `brain: never`,
   `app: always`, and `brain: always` when `mode: solo`; `.local/me.yaml` `push.brain` / `push.app` replace the team values,
   stricter or looser. `always` prints an `ask` decision;
   `default-branch` asks when a destination is the remote's default branch (`refs/remotes/<remote>/HEAD`, else
   `master` when the remote has it and no `main`, else `main`), or isn't known (`--all`, `--mirror`, an unresolved word). The destination comes from the refspecs
-  (`src:dst`, `+`, `refs/heads/`, a bare `HEAD` is the current branch), else the branch's upstream, else the
+  (`src:dst`, `+`, `refs/heads/` or `heads/`, a bare `HEAD` is the current branch), else the branch's upstream, else the
   current branch. A deny wins over an ask.
 - In the brain repo, with `push.knowledge: pr` (the default, `direct` when `mode: solo`), a push to the default branch
   whose new commits (`<remote>/<default>..<src>`) change `knowledge/` is denied: knowledge lands by PR.
