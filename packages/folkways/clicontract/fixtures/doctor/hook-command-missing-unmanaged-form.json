@@ -1,0 +1,25 @@
+{
+  "description": "doctor reports a dead folkways hook entry that sync leaves alone (sync/settings-keeps-lookalike-commands), so its fix also says to remove the entry (#97)",
+  "steps": [
+    {
+      "args": [
+        "init",
+        "${TEAM}"
+      ]
+    },
+    {
+      "files": {
+        ".claude/settings.json": "{\"disableAllHooks\": false, \"hooks\": {\"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"node_modules/.bin/folkways-hook git-guard\"}]}]}}"
+      },
+      "args": [
+        "doctor"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "error: .claude/settings.json: the git-guard hook (PreToolUse) can't run: node_modules/.bin/folkways-hook doesn't exist; remove the entry, then run 'folkways sync'\n1 error, 0 warnings.\n",
+        "stderr": "",
+        "unchanged": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "description": "doctor accepts older folkways hook entries whose command exists, and doesn't run it (#97)",
+  "steps": [
+    {
+      "args": [
+        "init",
+        "${TEAM}"
+      ]
+    },
+    {
+      "files": {
+        "node_modules/.bin/folkways-hook": "#!/bin/sh\ntouch \"$0.ran\"\n",
+        ".claude/settings.json": "{\"disableAllHooks\": false, \"hooks\": {\"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"\\\"${CLAUDE_PROJECT_DIR:-.}\\\"/node_modules/.bin/folkways-hook session-start\"}]}], \"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"node_modules/.bin/folkways-hook git-guard\"}]}]}}"
+      },
+      "args": [
+        "doctor"
+      ],
+      "expect": {
+        "stdout": "No problems found.\n",
+        "stderr": "",
+        "unchanged": true
+      }
+    }
+  ]
+}

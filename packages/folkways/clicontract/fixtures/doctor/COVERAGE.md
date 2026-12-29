@@ -32,6 +32,13 @@ The npm version checks are gone: the manifest is the pin (ADR 0012).
 | hookValueFindings: warns about unknown hook names | `hooks-unknown-name` |
 | hookValueFindings: flags an inline hooks map it cannot check | `hooks-inline-map` |
 
+Added since, in Go only:
+
+| Behavior | Fixture |
+|---|---|
+| hook entries that can't run ([#97](https://github.com/sumsolution/folkways/issues/97)) | `hook-command-missing`, `hook-command-missing-unmanaged-form`, `hook-command-not-executable` |
+| hook entries that raise nothing | `no-problems` (what sync writes), `hook-command-installed` (older forms), `hook-entries-of-the-team` |
+
 Notes:
 
 - The TS tests inject a fake package at version 1.0.0; fixtures use the real CLI at `${VERSION}` and `0.0.1` or

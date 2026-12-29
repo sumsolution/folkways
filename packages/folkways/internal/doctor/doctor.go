@@ -33,7 +33,7 @@ type Options struct {
 func errorf(format string, a ...any) Finding   { return Finding{"error", fmt.Sprintf(format, a...)} }
 func warningf(format string, a ...any) Finding { return Finding{"warning", fmt.Sprintf(format, a...)} }
 
-// Doctor checks config, versions, overlays, skills, settings and the hook install. b is the running build.
+// Doctor checks config, versions, overlays, skills, settings, hook entries and the hook install. b is the running build.
 // Each message names its fix.
 func Doctor(team string, b bundle.Bundle, opts Options) ([]Finding, error) {
 	config := filepath.Join(team, "folkways.yaml")
@@ -74,6 +74,9 @@ func Doctor(team string, b bundle.Bundle, opts Options) ([]Finding, error) {
 	}
 	findings = append(findings, shadowFindings(team, opts.Home)...)
 	findings = append(findings, settingsFindings(team)...)
+	if b, err := os.ReadFile(filepath.Join(team, ".claude/settings.json")); err == nil { // settingsFindings reports a missing one
+		findings = append(findings, hookEntryFindings(team, opts.Home, b)...)
+	}
 	for _, w := range hooks.Warnings() {
 		findings = append(findings, warningf("%s", w)) // CI and cloud agents run without it
 	}
