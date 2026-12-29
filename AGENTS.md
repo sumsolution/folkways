@@ -78,6 +78,30 @@ From the repo root:
 - **Hook renames, removals and event changes** are major bumps of `@folkways/hooks`.
 - **CI** runs only the jobs for the packages a change touches; the `ci` job is the required check. A new
   package gets a filter and jobs in `.github/workflows/ci.yml`.
+- **What's next** is the [issue list](https://github.com/sumsolution/folkways/issues); see [Working an issue](#working-an-issue).
 - **Design record, plans, research and status** live in the team repo, [sumsolution/folkways-command](https://github.com/sumsolution/folkways-command)
-  (private): open work in `efforts/`, closed work indexed in `state/closed-efforts.md` ([ADR 0005](docs/adr/0005-closing-efforts.md)),
+  (private): plans and research for open work in `efforts/`, closed work indexed in `state/closed-efforts.md` ([ADR 0005](docs/adr/0005-closing-efforts.md)),
   what's built in `state/framework.md`.
+
+## Working an issue
+
+| Label | Means |
+|---|---|
+| `ready` | One outcome that fits one PR, results someone can test, no open question, nothing it waits on. An agent can start it as written |
+| `needs-decision` | Waits on the maintainer |
+| `now`, `next` | The current batch, and the one after it |
+
+An open PR that links the issue means it's taken. Issues follow `.github/ISSUE_TEMPLATE/work-item.md`.
+
+1. Take only a `ready` issue. Read it, the ADRs it names and the open PRs that touch the same files.
+2. Work on a branch. For a code change, write a failing test for each "Done when" row first. Leave alone what "Out of scope"
+   lists.
+3. **Stop and ask** when the issue leaves a choice open, needs a new dependency, contradicts an ADR, or outgrows one PR.
+   Say what you found, and don't pick for the maintainer.
+4. Open a **draft** PR with `Closes #<n>` in the body and a title that follows the commit rules.
+5. Get a review from a fresh session or subagent that sees only the repo, branch, base and HEAD SHA. Put its verdict and
+   the SHA in the PR. Fix blocking findings, and say which others you left.
+6. Mark the PR ready when `ci` passes and no blocking finding is open.
+
+Only the maintainer merges, accepts ADRs, merges the release PR and approves the `release` environment. Issues and PRs
+are public: nothing from the team repo goes into them.
