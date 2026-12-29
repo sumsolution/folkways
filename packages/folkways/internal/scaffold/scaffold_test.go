@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -409,6 +410,32 @@ func TestInitExistingRefusesUnfinishedGitOperation(t *testing.T) {
 			_, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true})
 			if err == nil || !strings.Contains(err.Error(), "in the middle of") {
 				t.Errorf("err = %v, want a refusal", err)
+			}
+			checkSame(t, before, snapshot(t, dir))
+		})
+	}
+}
+
+// Ctrl-C can hit the git call that reads HEAD. Reading that as "no commits" would report a failed commit as done.
+func TestInitExistingInterruptedHeadCheckIsAFailure(t *testing.T) {
+	dir := dirtyRepo(t)
+	write(t, dir, map[string]string{".git/hooks/pre-commit": "#!/bin/sh\nexit 1\n"})
+	before := snapshot(t, dir)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, nth := range []string{"1", "2", "3"} { // the conflict check, before the commit, after it failed
+		bin := t.TempDir()
+		write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$*\" = \"rev-parse --quiet --verify HEAD\" ]; then\n" +
+			"  echo x >> " + bin + "/calls\n  [ $(wc -l < " + bin + "/calls) -eq " + nth + " ] && kill -INT $$\nfi\nexec " + real + " \"$@\"\n"})
+		t.Run(nth, func(t *testing.T) {
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err == nil {
+				t.Error("Init reported success without a commit")
+			}
+			if _, err := os.Stat(filepath.Join(bin, "calls")); err != nil {
+				t.Error("the git wrapper never saw the HEAD check")
 			}
 			checkSame(t, before, snapshot(t, dir))
 		})

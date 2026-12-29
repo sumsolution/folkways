@@ -58,7 +58,7 @@
         "stdout": "",
         "unchanged": true,
         "exit": 1,
-        "stderr": "folkways: git in ${TEAM} is in the middle of a merge, rebase or similar (${TEAM}/.git/MERGE_HEAD exists). Finish or abort it, then rerun. Nothing was changed.\n",
+        "stderr": "folkways: git in ${TEAM} is in the middle of a merge, rebase or similar (${TEAM}/.git/MERGE_HEAD exists). Finish or abort it, or remove that if nothing is in progress, then rerun. Nothing was changed.\n",
         "git": [
           {
             "args": [

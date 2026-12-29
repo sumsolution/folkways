@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -138,6 +139,16 @@ func gitPaths(dest string, names ...string) ([]string, error) {
 	return paths, nil
 }
 
+// head is the commit HEAD points at, "" before the first commit.
+func head(dest string) (string, error) {
+	out, err := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", nil
+	}
+	return out, err
+}
+
 // checkRepo makes sure that git in dest will use dest's own repo. With a broken .git it would act on a repo
 // further up, and git's environment variables point it anywhere.
 func checkRepo(dest string) error {
@@ -165,7 +176,7 @@ func checkRepo(dest string) error {
 		return err
 	}
 	if i := slices.IndexFunc(unfinished, lexists); i >= 0 {
-		return clierr.New("git in %s is in the middle of a merge, rebase or similar (%s exists). Finish or abort it, then rerun. Nothing was changed.",
+		return clierr.New("git in %s is in the middle of a merge, rebase or similar (%s exists). Finish or abort it, or remove that if nothing is in progress, then rerun. Nothing was changed.",
 			dest, unfinished[i])
 	}
 	return nil
@@ -202,7 +213,11 @@ func checkConflicts(dest string, paths []string) error {
 	trackedDirs := map[string]bool{} // the folders above them
 	if lexists(filepath.Join(dest, ".git")) {
 		lists := [][]string{{"ls-files", "-z"}}
-		if _, err := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD"); err == nil {
+		commit, err := head(dest)
+		if err != nil {
+			return err
+		}
+		if commit != "" {
 			lists = append(lists, []string{"ls-tree", "-r", "-z", "--name-only", "HEAD"})
 		}
 		for _, args := range lists {
@@ -357,7 +372,10 @@ func commit(dest, message string, paths []string) error {
 		}
 		saved = append(saved, f)
 	}
-	head, _ := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD") // "" before the first commit
+	before, err := head(dest)
+	if err != nil {
+		return err
+	}
 	// -f: the user's own ignore rules may cover a scaffold path. A failed add can still have staged some paths.
 	for _, args := range [][]string{{"add", "-f", "--"}, {"commit", "-q", "-m", message, "--"}} {
 		_, err := git.Run(dest, append(args, paths...)...)
@@ -365,7 +383,11 @@ func commit(dest, message string, paths []string) error {
 			continue
 		}
 		// Git can fail after it made the commit, e.g. on Ctrl-C in a post-commit hook. Then init is done.
-		if now, err := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD"); err == nil && now != head {
+		now, headErr := head(dest)
+		for i := 0; headErr != nil && i < 5; i++ { // another Ctrl-C may have stopped the check itself
+			now, headErr = head(dest)
+		}
+		if headErr == nil && now != before {
 			return nil
 		}
 		msg := "git " + args[0] + " failed; removed what init created:\n" + reason(err)
