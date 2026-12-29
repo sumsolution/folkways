@@ -89,7 +89,8 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
      already synced it still does nothing; `sync` picks up rule changes.
 3. **Copy the team's config into `repo.yaml`, and the team's overlays only into private repos.** The file is in the
    manifest, so local edits stop the next sync; changes go in the team repo. It adds `kind`, `team_repo` and, in a
-   public copy, `left_out`; every other key keeps its name and shape from `folkways.yaml`. A public copy looks like this:
+   public copy, `left_out`; every other key keeps its name and shape from `folkways.yaml`. A public copy looks like
+   this:
 
    ```yaml
    kind: app
