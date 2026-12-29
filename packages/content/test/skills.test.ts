@@ -177,8 +177,8 @@ describe('solo brain repo', () => {
   it('pr has no walk-back over work/ and inbox/ commits', () => {
     expect(read(skillFile('pr'))).not.toMatch(/only `work\/` and `inbox\/`/);
   });
-  it.each(['pr', 'commit'])('%s runs the review in a fresh subagent when there is no CLI', (skill) => {
-    expect(read(skillFile(skill))).toMatch(/In a solo repo there's no CLI: run the `review` skill in a fresh\s+subagent/);
+  it.each(['pr', 'commit'])('%s runs the review in a fresh subagent in a solo repo', (skill) => {
+    expect(read(skillFile(skill))).toMatch(/In a solo repo, instead run the `review` skill in a fresh\s+subagent/);
   });
   it('commit sends code changes to worktrees in a solo repo too', () => {
     const commit = read(skillFile('commit'));
@@ -190,6 +190,14 @@ describe('solo brain repo', () => {
     const setup = read(skillFile('setup'));
     expect(setup).toMatch(/in the brain repo folder from step 1/);
     expect(setup).toMatch(/git -C <brain repo>/);
+  });
+  it('setup makes a solo repo with folkways init, which brings the skills and hooks', () => {
+    const solo = /^## Solo [^]*?(?=^## )/m.exec(read(skillFile('setup')))![0];
+    expect(solo).toContain('`folkways init <dir>`');
+    expect(solo).not.toMatch(/`git init`/);
+  });
+  it('onboard checks the install in a solo repo too', () => {
+    expect(read(skillFile('onboard'))).toMatch(/\*\*Solo repo[^]*?Do only step 1, step 3[^]*?and step 8, then stop/);
   });
   it('setup asks a solo brain repo for its repos', () => {
     expect(read(skillFile('setup'))).toMatch(/^\| Repos \(solo and team\)/m);

@@ -9,7 +9,7 @@ tool behavior behind each rule: [08-research-hook-runtime.md](https://github.com
 ```
 cd packages/folkways
 go test ./contract
-FOLKWAYS_HOOK_CMD="/abs/path/to/folkways-hook" go test ./contract
+FOLKWAYS_HOOK_CMD="/abs/path/to/folkways hook" go test ./contract
 FOLKWAYS_HOOK_CMD="/abs/path/to/folkways hook" FOLKWAYS_HOOKS=git-guard,precompact go test ./contract
 ```
 
@@ -168,15 +168,15 @@ folkways.yaml:
 - `<push.brain>`, `<push.app>`: the effective push approvals, as `git-guard` uses them (defaults `never`, `always`).
 - A file larger than 4096 bytes is not printed: its section is the one line `<name>: over 4096 bytes, not
   shown. Read the file.` A missing `.local/me.yaml` is the line ``.local/me.yaml: missing. Run the `onboard`
-  skill to create it.``, naming the skill as the plugin does (`folkways:onboard`).
+  skill to create it.``
 - A file that exists but can't be read (a directory, no permission) is the line `<name>: can't be read. Check the file.`
 - The derived values come from the hook's existing config reader; the files are printed as read, never
   re-serialized. A file holding a ```` ``` ```` line closes the fence early; accepted, as config files don't.
 
 In an unconfigured repo it makes the one-time offer instead. Key: the git top level of the project dir, else
 the project dir (absolute). When that key holds a `folkways.yaml` (a session in a subfolder of a configured repo): no offer, nothing recorded. Look it up in `${XDG_CONFIG_HOME:-$HOME/.config}/folkways/offered` (one path per
-line). Absent: append it (creating directories) and inject the [spec §7.1](https://github.com/sumsolution/folkways-command/blob/14c47bd/efforts/v1-design/06-v1-spec.md) line, naming the `setup` skill (`folkways:setup`
-in the plugin). Present, or the file can't be read or written: print nothing. Never write in the repo.
+line). Absent: append it (creating directories) and inject the [spec §7.1](https://github.com/sumsolution/folkways-command/blob/14c47bd/efforts/v1-design/06-v1-spec.md) line, naming the `setup` skill.
+Present, or the file can't be read or written: print nothing. Never write in the repo.
 
 **`precompact`** (`PreCompact`): append a line with the session id and `trigger` to `.local/precompact.log`.
 No output; never block compaction.

@@ -19,8 +19,8 @@ The session-start hook puts these values in the session context; read `folkways.
 
 ## Workflow
 
-**Solo repo (`mode: solo`):** there's no handle, no `people/` and no install to check. Do only step 3
-(`.local/me.yaml`: `projects_dir` is required, `tool` optional) and step 5, then stop.
+**Solo repo (`mode: solo`):** there's no handle and no `people/`. Do only step 1, step 3 (`.local/me.yaml`:
+`projects_dir` is required, `tool` optional), step 5 and step 8, then stop.
 
 1. **Check the install.** `command -v folkways` must find the binary; without it the hooks are off. If it's
    missing, point to https://github.com/sumsolution/folkways#install; install only on approval.

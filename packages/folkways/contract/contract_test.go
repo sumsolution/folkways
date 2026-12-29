@@ -1,6 +1,6 @@
 // Black-box hook contract suite. Runs any implementation:
 //
-//	FOLKWAYS_HOOK_CMD="/abs/path/to/folkways-hook" go test ./contract
+//	FOLKWAYS_HOOK_CMD="/abs/path/to/folkways hook" go test ./contract
 //	FOLKWAYS_HOOK_CMD="/abs/path/to/folkways hook" FOLKWAYS_HOOKS=git-guard,precompact go test ./contract
 //
 // The command gets the hook name appended. Without FOLKWAYS_HOOK_CMD, TestMain builds ./cmd/folkways and

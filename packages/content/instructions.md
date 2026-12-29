@@ -105,8 +105,8 @@ Session close lists them all.
   `git.commit_pattern`. `none`: no format rule.
 - Branches follow `git.branch_pattern`, e.g. `fix/EX-123-handle-expired-tokens`.
 - PRs are squash-merged, so the PR title follows the commit rules.
-- A fresh-process review must cover the SHA before a PR opens: `folkways review`, or, in a solo repo (no
-  CLI), the `review` skill in a fresh subagent.
+- A fresh-process review must cover the SHA before a PR opens: `folkways review`, or, in a solo repo,
+  the `review` skill in a fresh subagent.
 - Ask before a push when `push.brain` (the brain repo) or `push.app` (project repos) says to; the session
   context gives the effective values (defaults: brain `never`, app `always`). git-guard asks for you where it
   runs. Ask whether a PR is draft or ready; open it as a draft if unclear.
@@ -135,7 +135,6 @@ actions, `main`, external systems. Flag every judgement call in the output with 
 
 - Never edit `.folkways/` or framework skills in `.claude/skills/`. `folkways sync` and `upgrade` stop if you do.
 - Team changes go in `overlays/<skill>/OVERLAY.md` (add or override). `folkways sync` compiles them into
-  the skill, so run it after an overlay change. There are no personal overlays. Solo repos have no
-  overlays and no compile step.
+  the skill, so run it after an overlay change. There are no personal overlays.
 - Rules that must hold whatever an overlay says (commit format, push approval, the review gate) live in
   `folkways.yaml` and are checked by hooks. Put them there, not in an overlay.

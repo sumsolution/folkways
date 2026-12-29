@@ -1,5 +1,4 @@
-// Package hookrun runs one folkways hook by name. `folkways hook <name>` and `folkways-hook <name>` both
-// call it, so the two binaries behave the same until folkways-hook goes (ADR 0011).
+// Package hookrun runs one folkways hook by name, for `folkways hook <name>`.
 package hookrun
 
 import (

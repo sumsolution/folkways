@@ -34,7 +34,7 @@ The session-start hook puts these values in the session context; read `folkways.
    committing on your own initiative (a checkpoint before a risky operation), ask first.
 6. **After the commit:** if the review trigger is `after-commit`, run
    `folkways review --repo <worktree> --effort <effort>` from the team repo root and say where the
-   review file landed. In a solo repo there's no CLI: run the `review` skill in a fresh subagent given
+   review file landed. In a solo repo, instead run the `review` skill in a fresh subagent given
    only the repo, branch, base and HEAD SHA. Never push a project repo; that is the `pr` skill. Brain repo pushes follow [Where commits go](#where-commits-go).
 
 ## Message format {#message-format}

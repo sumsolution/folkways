@@ -103,9 +103,6 @@ That scaffolds the team repo, syncs the framework files and makes the first comm
 Copilot CLI in `my-team` and run the `setup` skill to fill in `folkways.yaml`. Full walkthrough:
 [Getting started](docs/guide/getting-started.md).
 
-The Claude Code plugin won't be published; it's being removed ([ADR 0012](docs/adr/0012-cli-only.md)). Until then,
-build it from a clone and load it in place: [packages/claude-plugin](packages/claude-plugin/README.md).
-
 ## Status
 
 | Piece | State |
@@ -115,7 +112,6 @@ build it from a clone and load it in place: [packages/claude-plugin](packages/cl
 | Framework instructions (`.folkways/instructions.md`) | built |
 | 16 skills (`setup`, `onboard`, `start`, `review`, `commit`, `pr`, …) and the review prompt | built; synced with team overlays compiled in |
 | Hooks (`git-guard`, `context-band`, `session-start`, `precompact`) | built, wired into `.claude/settings.json` by `sync`; run the `folkways` binary on `PATH`. `git-guard` asks before a push per `push.brain` / `push.app` |
-| Claude Code plugin | being removed ([ADR 0012](docs/adr/0012-cli-only.md)) |
 | `review`, `run` | coming soon; today they say "not built yet" |
 | Release: GitHub binaries, install script, Homebrew tap, `go install` | released; see [Releases](https://github.com/sumsolution/folkways/releases) |
 

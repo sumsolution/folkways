@@ -26,10 +26,9 @@ func run(t *testing.T, cfg team.Config) string {
 func TestOfferOnce(t *testing.T) {
 	xdg, repo := t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	t.Setenv("FOLKWAYS_SKILL_NAMESPACE", "folkways")
 	cfg := team.Config{Dir: repo}
-	if got := run(t, cfg); !strings.Contains(got, "`folkways:setup` skill") {
-		t.Fatalf("first run should offer folkways:setup, got %q", got)
+	if got := run(t, cfg); !strings.Contains(got, "`setup` skill") {
+		t.Fatalf("first run should offer setup, got %q", got)
 	}
 	if got := run(t, cfg); got != "" {
 		t.Errorf("second run should be silent, got %q", got)
@@ -63,7 +62,6 @@ func TestConfiguredRemindsStart(t *testing.T) {
 
 func TestRunNamesTheStartSkill(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FOLKWAYS_SKILL_NAMESPACE", "")
 	if got := run(t, team.Config{Dir: t.TempDir(), Configured: true}); !strings.Contains(got, "follow the `start` skill") {
 		t.Errorf("session-start printed %q", got)
 	}
@@ -90,17 +88,8 @@ func TestNoOfferInASubfolderOfAConfiguredRepo(t *testing.T) {
 	}
 }
 
-func TestRunNamesTheStartSkillInANamespace(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FOLKWAYS_SKILL_NAMESPACE", "folkways")
-	if got := run(t, team.Config{Dir: t.TempDir(), Configured: true}); !strings.Contains(got, "follow the `folkways:start` skill") {
-		t.Errorf("session-start printed %q", got)
-	}
-}
-
 func TestConfigBlock(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FOLKWAYS_SKILL_NAMESPACE", "")
 	write := func(dir, name, body string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {

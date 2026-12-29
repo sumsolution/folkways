@@ -173,21 +173,6 @@ importers:
         specifier: ^7.0.0
         version: 7.0.2
 
-  packages/claude-plugin:
-    devDependencies:
-      '@folkways/hooks':
-        specifier: workspace:*
-        version: link:../folkways
-      '@types/node':
-        specifier: ^26.6.5
-        version: 26.6.5
-      typescript:
-        specifier: ^7.0.0
-        version: 7.0.2
-      vitest:
-        specifier: ^5.0.5
-        version: 5.0.5(@types/node@26.6.5)(vite@8.3.0(@types/node@26.6.5))
-
   packages/content:
     devDependencies:
       '@types/node':
@@ -212,17 +197,7 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@types/node@26.6.5)(vite@8.3.0(@types/node@26.6.5))
 
-  packages/folkways:
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.5
-        version: 26.6.5
-      typescript:
-        specifier: ^7.0.0
-        version: 7.0.2
-      vitest:
-        specifier: ^5.0.5
-        version: 5.0.5(@types/node@26.6.5)(vite@8.3.0(@types/node@26.6.5))
+  packages/folkways: {}
 
 packages:
 

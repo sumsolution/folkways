@@ -12,8 +12,8 @@ repo-specific lives in `folkways.yaml`, `overlays/` and team skills, never in fr
 
 ## Config
 
-- `folkways.yaml`: missing in a new repo (the plugin case); after `folkways init` the scaffold's example
-  values show every field, and this skill replaces them.
+- `folkways.yaml`: after `folkways init` the scaffold's example values show every field, and this skill
+  replaces them. Missing: folkways isn't set up here.
 - `.local/me.yaml`: `handle` (the lead may not have one yet; carry on without it).
 
 The session-start hook puts these values in the session context; read `folkways.yaml` and `.local/me.yaml` only if they aren't there.
@@ -22,8 +22,8 @@ The session-start hook puts these values in the session context; read `folkways.
 
 0. **Solo or team?** Ask first; it decides the rest. Solo: one person's brain repo, no handle and no
    `people/`. Team: the repo `folkways init` scaffolded; if this isn't one, say to run
-   `folkways init <dir>` and start `setup` there. An existing `folkways.yaml` already has a
-   `mode`; confirm it instead of asking. Then follow [Solo](#solo) or the steps below.
+   `folkways init <dir>` and start `setup` there. A `folkways.yaml` someone has filled in already has a
+   `mode`; confirm it instead of asking. The scaffold's `mode: team` is only an example, so ask. Then follow [Solo](#solo) or the steps below.
 1. **Interview in small clusters,** one topic per turn, per [Interview](#interview). Offer the
    scaffold's value as the default. Prefer links and exact names over descriptions.
 2. **Verify what you can** as you go: repo URLs clone (`git ls-remote`), the tracker project key exists,
@@ -49,20 +49,23 @@ The session-start hook puts these values in the session context; read `folkways.
 
 ## Solo {#solo}
 
-1. **Pick the folder.** The brain repo is never a code repo. If the current folder is empty, offer to
-   use it; otherwise ask where the new one goes (for example `~/brain`) and create it on approval.
-   `git init` it if it isn't a repo. Every later step works in that folder, not the session's.
+1. **Pick the folder.** The brain repo is never a code repo. If `folkways init` made the current repo and
+   it isn't a team's, offer to use it; otherwise ask where the new one goes (for example `~/brain`) and run
+   `folkways init <dir>` on approval: it adds the skills and hooks, and makes the first commit. Every later
+   step works in that folder, not the session's.
 2. **Interview** the solo rows of [Interview](#interview): tracker and docs, the project repos, research
    sources, commit format, review trigger, context bands, which hooks to turn off. Skip clusters the
    user doesn't use.
 3. **Ask for `projects_dir`,** the absolute folder that holds the project clones (`~` is not reliably
    expanded). In a solo repo too, `projects_dir` is required: worktrees and the clone guard depend on it.
 4. **Show the files** in full and write them on approval, in the brain repo folder from step 1 (the
-   session's folder only if that's the one picked): `folkways.yaml` with `mode: solo`,
-   `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`), and a `.gitignore` holding `.local/`.
-   Create nothing else; folders appear on first use.
-5. **Commit `folkways.yaml` and `.gitignore` on approval** with `git -C <brain repo>`. Tell the user to
-   start sessions from the brain repo from now on; the plugin runs per `folkways.yaml` from the next
+   session's folder only if that's the one picked): `folkways.yaml` with `mode: solo` and no `team` or
+   `members`, and `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`). Replace the
+   scaffold's team text in `AGENTS.md` (keep its `@.folkways/instructions.md` line) and `README.md`, and
+   offer to delete `people/` and `efforts/`, which a solo repo doesn't use. Create nothing else; folders
+   appear on first use.
+5. **Commit those changes on approval** (`.local/` is ignored) with `git -C <brain repo>`. Tell the user to
+   start sessions from the brain repo from now on; the hooks follow `folkways.yaml` from the next
    session there. Solo needs no `onboard`.
 
 ## Interview {#interview}
