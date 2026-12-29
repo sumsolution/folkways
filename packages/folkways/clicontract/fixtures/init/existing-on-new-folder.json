@@ -1,0 +1,24 @@
+{
+  "description": "#82: --existing on a folder that doesn't exist creates it",
+  "steps": [
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "Added folkways ${VERSION} to ${TEAM}.\nNext: open Claude Code or Copilot CLI in ${TEAM} and run the setup skill.\n",
+        "git": [
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": ""
+          }
+        ]
+      }
+    }
+  ]
+}

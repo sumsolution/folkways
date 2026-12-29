@@ -1,0 +1,68 @@
+{
+  "description": "#82: a scaffold path deleted from the folder but still in git is a conflict, so the init commit can't replace it",
+  "steps": [
+    {
+      "files": {
+        "README.md": "mine\n",
+        "CLAUDE.md": "mine\n",
+        "notes.txt": "mine\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ],
+        [
+          "rm",
+          "-q",
+          "README.md"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "CLAUDE.md": null
+      }
+    },
+    {
+      "args": [
+        "init",
+        "--existing",
+        "${TEAM}"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "folkways: ${TEAM} already has something where init writes its files:\n  CLAUDE.md (deleted here, still in git)\n  README.md (deleted here, still in git)\nNothing was changed. Move or rename these, commit that if git tracks them, then rerun.\n",
+        "unchanged": true,
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "mine"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "D CLAUDE.md\nD  README.md"
+          }
+        ]
+      }
+    }
+  ]
+}

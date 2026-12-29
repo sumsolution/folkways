@@ -1,0 +1,77 @@
+{
+  "description": "#82: when sync fails (here on the folder's own broken overlay), init --existing removes only what it wrote",
+  "steps": [
+    {
+      "files": {
+        "app.txt": "one\n",
+        "staged.txt": "one\n",
+        "overlays/commit/OVERLAY.md": "## Override {#no-such-section}\n\nx\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-qm",
+          "mine"
+        ]
+      ]
+    },
+    {
+      "files": {
+        "app.txt": "one\nunstaged\n",
+        "staged.txt": "one\nstaged\n",
+        "new-staged.txt": "new\n",
+        "untracked.txt": "new\n"
+      },
+      "git": [
+        [
+          "add",
+          "staged.txt",
+          "new-staged.txt"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "",
+        "unchanged": true,
+        "exit": 1,
+        "stderr": "re:^folkways: overlays/commit/OVERLAY\\.md: ",
+        "files": {
+          "folkways.yaml": null,
+          "overlays/README.md": null
+        },
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "mine"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "M app.txt\nA  new-staged.txt\nM  staged.txt\n?? untracked.txt"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "description": "#82: init --existing writes the scaffold beside the files already there and commits only the scaffold",
+  "steps": [
+    {
+      "files": {
+        "notes.txt": "mine\n",
+        "knowledge/mine.md": "mine too\n",
+        "run.sh": "#!/bin/sh\necho hi\n"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "Added folkways ${VERSION} to ${TEAM}.\nNext: open Claude Code or Copilot CLI in ${TEAM} and run the setup skill.\n",
+        "stderr": "",
+        "files": {
+          "notes.txt": "mine\n",
+          "knowledge/mine.md": "mine too\n",
+          "run.sh": "#!/bin/sh\necho hi\n",
+          "folkways.yaml": true,
+          "knowledge/README.md": true,
+          ".folkways/manifest.json": "re:\"version\": \"${VERSION}\""
+        },
+        "tree": [
+          "notes.txt",
+          "knowledge/mine.md",
+          "run.sh",
+          ".gitignore",
+          "README.md",
+          "CLAUDE.md",
+          "AGENTS.md",
+          "folkways.yaml",
+          "*/README.md",
+          ".claude/**",
+          ".folkways/**"
+        ],
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "chore(folkways): init at ${VERSION}"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "?? knowledge/mine.md\n?? notes.txt\n?? run.sh"
+          },
+          {
+            "args": [
+              "branch",
+              "--show-current"
+            ],
+            "stdout": "main"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "doctor"
+      ],
+      "expect": {
+        "stdout": "re:\\n0 errors, |No problems found"
+      }
+    }
+  ]
+}

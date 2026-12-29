@@ -1,0 +1,31 @@
+{
+  "description": "#82: init --existing changes nothing when scaffold paths are taken, and lists each one",
+  "steps": [
+    {
+      "files": {
+        "README.md": "mine\n",
+        ".claude/settings.json": "{}\n",
+        ".claude/skills/commit/notes.md": "mine\n",
+        ".claude/skills/our-own/SKILL.md": "mine\n",
+        "knowledge": "a file, not a folder\n",
+        "notes.txt": "mine\n"
+      }
+    },
+    {
+      "args": [
+        "init",
+        "--existing",
+        "${TEAM}"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "folkways: ${TEAM} already has something where init writes its files:\n  .claude/settings.json\n  .claude/skills/commit\n  README.md\n  knowledge\nNothing was changed. Move or rename these, commit that if git tracks them, then rerun.\n",
+        "unchanged": true,
+        "files": {
+          ".git": null
+        }
+      }
+    }
+  ]
+}

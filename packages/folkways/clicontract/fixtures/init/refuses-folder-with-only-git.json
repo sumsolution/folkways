@@ -1,0 +1,27 @@
+{
+  "description": "#82: a folder that holds only .git is refused without --existing",
+  "steps": [
+    {
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "folkways: ${TEAM} exists and has files in it. init would add folkways files beside them.\nTo do that, run 'folkways init --existing <path>'. It never changes your files.\n",
+        "unchanged": true
+      }
+    }
+  ]
+}

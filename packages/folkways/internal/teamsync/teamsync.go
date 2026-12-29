@@ -25,8 +25,8 @@ import (
 // InstructionsImport is the AGENTS.md line that loads the framework instructions.
 const InstructionsImport = "@.folkways/instructions.md"
 
-// stagePrefix names the staging folder of a sync in progress, inside the team repo.
-const stagePrefix = ".folkways-sync-"
+// StagePrefix names the staging folder of a sync in progress, inside the team repo.
+const StagePrefix = ".folkways-sync-"
 
 const settingsPath = ".claude/settings.json"
 
@@ -93,6 +93,19 @@ func assetMap(fsys fs.FS) ([]fileCopy, error) {
 		}
 	}
 	return out, err
+}
+
+// Paths are the files a first sync writes into a team repo, relative to it.
+func Paths(fsys fs.FS) ([]string, error) {
+	copies, err := assetMap(fsys)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{settingsPath, manifest.Path}
+	for _, c := range copies {
+		out = append(out, c.dest)
+	}
+	return out, nil
 }
 
 // skillNames are the framework skills in the bundle, sorted.
@@ -522,7 +535,7 @@ func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 		return Result{}, err
 	}
 	for _, e := range entries {
-		if leftover := e.Name(); strings.HasPrefix(leftover, stagePrefix) {
+		if leftover := e.Name(); strings.HasPrefix(leftover, StagePrefix) {
 			return Result{}, clierr.New("a previous sync was interrupted and left %s/ (the files it replaced are in %s/old).\n"+
 				"Restore the committed files with 'git checkout -- .', delete %s/, then rerun.", leftover, leftover, leftover)
 		}
@@ -586,7 +599,7 @@ func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 	}
 
 	// Stage the new files inside the team repo (same filesystem, so renames are atomic), then swap.
-	stage, err := os.MkdirTemp(team, stagePrefix+"*")
+	stage, err := os.MkdirTemp(team, StagePrefix+"*")
 	if err != nil {
 		return Result{}, err
 	}
@@ -645,12 +658,13 @@ func Sync(team string, b bundle.Bundle, opts Options) (_ Result, err error) {
 		return Result{}, err
 	}
 	var prune []string
-	if m != nil {
+	if m != nil { // a first sync removes no files, so any empty folder is the team's
 		for _, s := range m.Skills {
 			prune = append(prune, filepath.Join(team, ".claude/skills", s))
 		}
+		prune = append(prune, filepath.Join(team, ".folkways"), filepath.Join(team, ".github"))
 	}
-	for _, dir := range append(prune, filepath.Join(team, ".folkways"), filepath.Join(team, ".github")) {
+	for _, dir := range prune {
 		if err := files.PruneEmptyDirs(dir); err != nil {
 			return Result{}, err
 		}

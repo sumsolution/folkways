@@ -1,0 +1,48 @@
+{
+  "description": "#82: in a git repo with no commits, init --existing makes the first one and leaves staged files staged",
+  "steps": [
+    {
+      "files": {
+        "mine.txt": "mine\n"
+      },
+      "git": [
+        [
+          "init",
+          "-q",
+          "-b",
+          "trunk"
+        ],
+        [
+          "add",
+          "-A"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "${TEAM}",
+        "--existing"
+      ],
+      "expect": {
+        "stdout": "Added folkways ${VERSION} to ${TEAM}.\nNext: open Claude Code or Copilot CLI in ${TEAM} and run the setup skill.\n",
+        "git": [
+          {
+            "args": [
+              "log",
+              "--format=%s"
+            ],
+            "stdout": "chore(folkways): init at ${VERSION}"
+          },
+          {
+            "args": [
+              "status",
+              "--porcelain"
+            ],
+            "stdout": "A  mine.txt"
+          }
+        ]
+      }
+    }
+  ]
+}

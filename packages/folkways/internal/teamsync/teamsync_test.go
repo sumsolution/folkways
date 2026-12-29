@@ -205,7 +205,7 @@ func TestSyncKeepsStageWhenRestoreFails(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	kept := false
 	for _, e := range entries {
-		kept = kept || strings.HasPrefix(e.Name(), stagePrefix)
+		kept = kept || strings.HasPrefix(e.Name(), StagePrefix)
 	}
 	if !kept {
 		t.Error("the staging folder with the old files was removed")

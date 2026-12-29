@@ -2,10 +2,12 @@
 package scaffold
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sumsolution/folkways/packages/folkways/internal/bundle"
@@ -26,9 +28,19 @@ func templateTarget(rel string) string {
 	return strings.TrimSuffix(strings.Join(parts, "/"), ".tmpl")
 }
 
-// Init scaffolds a team repo at path, syncs b (the manifest records b.Version, the pin) and commits. It
-// returns the repo's absolute path. On failure it leaves nothing behind, so a rerun works.
-func Init(path string, b bundle.Bundle) (string, error) {
+// Options are init's flags.
+type Options struct {
+	// Existing allows a folder that already has files in it. Init adds to it and never changes what's there.
+	Existing bool
+}
+
+// junk are files the OS leaves in folders. A folder with nothing else counts as empty.
+var junk = []string{".DS_Store", "Thumbs.db"}
+
+// Init scaffolds a team repo at path, syncs b (the manifest records b.Version, the pin) and commits only the
+// files it wrote. It returns the repo's absolute path. On failure it removes what it wrote and nothing else,
+// so a rerun works.
+func Init(path string, b bundle.Bundle, opts Options) (string, error) {
 	dest, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -38,27 +50,227 @@ func Init(path string, b bundle.Bundle) (string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err // e.g. unreadable or a file: never treat it as absent, or cleanup would delete it
 	}
-	if existed && len(entries) > 0 {
-		return "", clierr.New("%s exists and is not empty", dest)
+	hasFiles := slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.Type().IsRegular() || !slices.Contains(junk, e.Name())
+	})
+	if hasFiles && !opts.Existing {
+		return "", clierr.New("%s exists and has files in it. init would add folkways files beside them.\n"+
+			"To do that, run 'folkways init --existing <path>'. It never changes your files.", dest)
 	}
-	if err := os.MkdirAll(dest, 0o755); err != nil {
+	paths, err := writtenPaths(b.FS)
+	if err != nil {
 		return "", err
 	}
-	if err := scaffold(dest, b); err != nil {
-		if existed {
-			entries, _ := os.ReadDir(dest)
-			for _, e := range entries {
-				os.RemoveAll(filepath.Join(dest, e.Name()))
-			}
-		} else {
+	if err := checkRepo(dest); err != nil {
+		return "", err
+	}
+	if err := checkConflicts(dest, paths); err != nil {
+		return "", err
+	}
+
+	if !existed {
+		if err := os.MkdirAll(dest, 0o755); err != nil {
+			return "", err
+		}
+		if err := scaffold(dest, b, paths); err != nil {
 			os.RemoveAll(dest)
+			return "", err
+		}
+		return dest, nil
+	}
+	undo := planUndo(dest, paths)
+	if err := scaffold(dest, b, paths); err != nil {
+		if left := undo(); len(left) > 0 {
+			return "", clierr.New("%v\nThese files from init could not be removed; delete them before a rerun:\n  %s", err, strings.Join(left, "\n  "))
 		}
 		return "", err
 	}
 	return dest, nil
 }
 
-func scaffold(dest string, b bundle.Bundle) error {
+// writtenPaths are the files init writes, sorted, as slash paths relative to the repo: the templates and the
+// files of the first sync.
+func writtenPaths(fsys fs.FS) ([]string, error) {
+	paths, err := teamsync.Paths(fsys)
+	if err != nil {
+		return nil, err
+	}
+	templates, err := files.ListFS(fsys, "templates")
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range templates {
+		paths = append(paths, templateTarget(rel))
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
+}
+
+func lexists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
+// checkRepo makes sure that git in dest will use dest's own repo. With a broken .git it would act on a repo
+// further up, and git's environment variables point it anywhere.
+func checkRepo(dest string) error {
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
+		if os.Getenv(name) != "" {
+			return clierr.New("%s is set, so git would commit to that repo instead of %s. Unset it, then rerun.", name, dest)
+		}
+	}
+	if !lexists(filepath.Join(dest, ".git")) {
+		return nil
+	}
+	top, err := git.Run(dest, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return clierr.New("git can't use the repo in %s, so nothing was changed:\n%s", dest, git.Detail(err))
+	}
+	a, errA := os.Stat(top)
+	b, errB := os.Stat(dest)
+	if errA != nil || errB != nil || !os.SameFile(a, b) {
+		return clierr.New("%s has a .git, but git uses %s as the repo's folder. Nothing was changed.", dest, top)
+	}
+	return nil
+}
+
+// claim is what must be free for init to write path: the folder, for one that holds only framework files (a
+// framework skill, .folkways), else the path itself.
+func claim(path string) string {
+	parts := strings.Split(path, "/")
+	switch {
+	case parts[0] == ".folkways":
+		return parts[0]
+	case len(parts) > 3 && parts[0] == ".claude" && parts[1] == "skills":
+		return strings.Join(parts[:3], "/")
+	}
+	return path
+}
+
+// parents are the folders above a slash path, topmost first.
+func parents(path string) []string {
+	var out []string
+	for i, r := range path {
+		if r == '/' {
+			out = append(out, path[:i])
+		}
+	}
+	return out
+}
+
+// checkConflicts refuses when something is at a path init writes, or a file or link is where it needs a
+// folder. A path that git has but the folder doesn't counts too: committing over it would undo a deletion.
+func checkConflicts(dest string, paths []string) error {
+	tracked := map[string]bool{}     // files in the index or the last commit
+	trackedDirs := map[string]bool{} // the folders above them
+	if lexists(filepath.Join(dest, ".git")) {
+		lists := [][]string{{"ls-files", "-z"}}
+		if _, err := git.Run(dest, "rev-parse", "--quiet", "--verify", "HEAD"); err == nil {
+			lists = append(lists, []string{"ls-tree", "-r", "-z", "--name-only", "HEAD"})
+		}
+		for _, args := range lists {
+			out, err := git.Run(dest, args...)
+			if err != nil {
+				return err
+			}
+			for _, f := range strings.Split(out, "\x00") {
+				tracked[f] = true
+				for _, dir := range parents(f) {
+					trackedDirs[dir] = true
+				}
+			}
+		}
+	}
+
+	var conflicts []string
+	for _, p := range paths {
+		c := claim(p)
+		hit := ""
+		for _, dir := range parents(c) {
+			info, err := os.Lstat(filepath.Join(dest, dir))
+			if err == nil && !info.IsDir() {
+				hit = dir
+				break
+			}
+			if tracked[dir] {
+				hit = dir + " (deleted here, still in git)"
+				break
+			}
+		}
+		if hit == "" {
+			if _, err := os.Lstat(filepath.Join(dest, c)); err == nil {
+				hit = c
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return err
+			} else if tracked[c] || trackedDirs[c] {
+				hit = c + " (deleted here, still in git)"
+			}
+		}
+		if hit != "" {
+			conflicts = append(conflicts, hit)
+		}
+	}
+	if len(conflicts) == 0 {
+		return nil
+	}
+	slices.Sort(conflicts)
+	return clierr.New("%s already has something where init writes its files:\n  %s\nNothing was changed. Move or rename these, commit that if git tracks them, then rerun.",
+		dest, strings.Join(slices.Compact(conflicts), "\n  "))
+}
+
+// stages are the staging folders of interrupted syncs in dest.
+func stages(dest string) []string {
+	entries, _ := os.ReadDir(dest)
+	var out []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), teamsync.StagePrefix) {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// planUndo looks at dest, which exists, before init writes to it. The returned function removes what init
+// wrote: the files at paths, the folders made for them if they are empty again, a staging folder sync left,
+// and .git if there was none. It returns what it could not remove.
+func planUndo(dest string, paths []string) func() []string {
+	hadGit := lexists(filepath.Join(dest, ".git"))
+	hadStages := stages(dest)
+	var newDirs []string
+	for _, p := range paths {
+		for _, dir := range parents(p) {
+			if !lexists(filepath.Join(dest, dir)) {
+				newDirs = append(newDirs, dir)
+			}
+		}
+	}
+	slices.Sort(newDirs)
+	newDirs = slices.Compact(newDirs)
+	slices.Reverse(newDirs) // a folder sorts before what's in it
+	return func() []string {
+		var left []string
+		for _, p := range paths {
+			if err := os.Remove(filepath.Join(dest, p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				left = append(left, p)
+			}
+		}
+		for _, dir := range newDirs {
+			os.Remove(filepath.Join(dest, dir)) // fails, as it should, when something else is in it
+		}
+		added := slices.DeleteFunc(stages(dest), func(name string) bool { return slices.Contains(hadStages, name) })
+		if !hadGit {
+			added = append(added, ".git")
+		}
+		for _, name := range added {
+			if err := os.RemoveAll(filepath.Join(dest, name)); err != nil {
+				left = append(left, name)
+			}
+		}
+		return left
+	}
+}
+
+func scaffold(dest string, b bundle.Bundle, paths []string) error {
 	list, err := files.ListFS(b.FS, "templates")
 	if err != nil {
 		return err
@@ -73,17 +285,87 @@ func scaffold(dest string, b bundle.Bundle) error {
 		}
 	}
 
-	if _, err := git.Run(dest, "init", "-q", "-b", "main"); err != nil {
-		return err
+	if !lexists(filepath.Join(dest, ".git")) {
+		if _, err := git.Run(dest, "init", "-q", "-b", "main"); err != nil {
+			return err
+		}
 	}
 	if _, err := teamsync.Sync(dest, b, teamsync.Options{}); err != nil {
 		return err
 	}
-	if _, err := git.Run(dest, "add", "-A"); err != nil {
+	return commit(dest, "chore(folkways): init at "+b.Version, paths)
+}
+
+// commit commits paths and nothing else that is staged or changed. On failure it puts git's index and last
+// commit message back as they were.
+func commit(dest, message string, paths []string) error {
+	out, err := git.Run(dest, "rev-parse", "--git-path", "index", "--git-path", "COMMIT_EDITMSG")
+	if err != nil {
 		return err
 	}
-	if _, err := git.Run(dest, "commit", "-q", "-m", "chore(folkways): init at "+b.Version); err != nil {
-		return clierr.New("git commit failed; removed what init created:\n%s", git.Detail(err))
+	var saved []savedFile
+	for _, p := range strings.Split(out, "\n") {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dest, p)
+		}
+		f, err := save(p)
+		if err != nil {
+			return err
+		}
+		saved = append(saved, f)
+	}
+	// -f: the user's own ignore rules may cover a scaffold path. A failed add leaves the index alone.
+	if _, err := git.Run(dest, append([]string{"add", "-f", "--"}, paths...)...); err != nil {
+		return err
+	}
+	if _, err := git.Run(dest, append([]string{"commit", "-q", "-m", message, "--"}, paths...)...); err != nil {
+		msg := "git commit failed; removed what init created:\n" + git.Detail(err)
+		for _, f := range saved {
+			if err := f.restore(); err != nil {
+				msg += "\nCould not restore " + f.path + ": " + err.Error()
+			}
+		}
+		return clierr.New("%s", msg)
 	}
 	return nil
+}
+
+// savedFile is a file's content before init changed it; info is nil when there was no file.
+type savedFile struct {
+	path    string
+	content []byte
+	info    fs.FileInfo
+}
+
+func save(path string) (savedFile, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return savedFile{path: path}, nil
+	}
+	if err != nil {
+		return savedFile{}, err
+	}
+	content, err := os.ReadFile(path)
+	return savedFile{path, content, info}, err
+}
+
+func (f savedFile) restore() error {
+	if f.info == nil {
+		if err := os.Remove(f.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if now, err := os.ReadFile(f.path); err == nil && bytes.Equal(now, f.content) {
+		return nil
+	}
+	// Write beside it and rename, so an interrupted restore can't leave half an index.
+	tmp := f.path + ".folkways"
+	if err := os.WriteFile(tmp, f.content, 0o600); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, f.info.Mode().Perm()); err != nil {
+		return err
+	}
+	return os.Rename(tmp, f.path)
 }
