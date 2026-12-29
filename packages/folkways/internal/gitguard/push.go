@@ -100,9 +100,8 @@ func onlyDeletes(args []arg) bool {
 	var pos []string
 	for _, a := range args {
 		switch v := a.val; {
-		// A resolved expansion isn't enough: the walker can miss a change to a variable or to IFS. The shell may
-		// also turn a glob into other words, and reads a `$` across a line continuation the parser takes literally.
-		case !a.ok || !plainText(a.w.Parts) || strings.ContainsAny(v, "*?[$"):
+		// A resolved expansion isn't enough: the walker can miss a change to a variable, HOME or IFS.
+		case !a.ok || !plainText(a.w.Parts):
 			return false
 		case v == "-d" || v == "--delete":
 			del = true
@@ -128,11 +127,15 @@ func onlyDeletes(args []arg) bool {
 	return true
 }
 
-// plainText reports whether word parts hold only literal and quoted text, with no expansion.
+// plainText reports whether word parts hold only literal and quoted text. The parser leaves `~`, globs, braces and
+// a `$` it read as literal in the text, so those characters count as an expansion too.
 func plainText(parts []syntax.WordPart) bool {
 	for _, p := range parts {
 		switch p := p.(type) {
 		case *syntax.Lit:
+			if strings.ContainsAny(p.Value, "~*?[{$") {
+				return false
+			}
 		case *syntax.SglQuoted:
 			if p.Dollar {
 				return false

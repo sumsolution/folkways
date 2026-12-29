@@ -67,7 +67,7 @@ func TestBrainPushesWithoutAskingByDefault(t *testing.T) {
 func TestBrainPushOfKnowledgeToMainIsDenied(t *testing.T) {
 	r := newPushRepos(t)
 	commitFile(t, r.worktree, "knowledge/fact.md", "fact\n")
-	for _, cmd := range []string{"git push origin HEAD:main", "git push origin +HEAD:main", "git push --force-with-lease origin session-x:main"} {
+	for _, cmd := range []string{"git push origin HEAD:main", "git push origin +HEAD:main", "git push origin HEAD:heads/main", "git push --force-with-lease origin session-x:main"} {
 		if got := evaluate(cmd, r.worktree, r.cfg()); !strings.Contains(got.deny, "knowledge/") {
 			t.Errorf("%s: got %+v, want a knowledge/ deny", cmd, got)
 		}
@@ -434,7 +434,11 @@ func TestPushThatMaySendCommitsKeepsTheReviewGate(t *testing.T) {
 		`X=:old; for i in 1 2; do git push origin "$X"; X=HEAD:new; done`,
 		"readonly X=HEAD:new\nX=:old\ngit push origin \"$X\"",
 		`declare "-n" Y=X; X=:old; Y=HEAD:new; git push origin "$X"`,
+		"export HOME=--no-delete; git push origin -d old ~",
+		"OLDPWD=--no-delete; git push origin -d old ~-",
+		"export HOME=--no-delete; git push origin -d old {~,}",
 		// another push on the line
+		"git push origin -d old \\\r\ngit push origin HEAD", // bash ends the line at backslash-CR-LF
 		"git push origin :old && git push",
 		"git push origin :old; git push origin HEAD",
 		"git push origin --delete old || git push origin feature",

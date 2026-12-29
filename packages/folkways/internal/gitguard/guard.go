@@ -41,6 +41,8 @@ func checkCommand(cmd, payloadCwd string, cfg team.Config) string {
 // evaluate checks every git command of a command line: the first deny reason, else the first ask reason.
 // A line that does not parse is allowed: git-guard catches mistakes, it is not a shell.
 func evaluate(cmd, payloadCwd string, cfg team.Config) verdict {
+	// The parser joins lines at backslash-CR-LF; bash ends the command there. The space makes them agree.
+	cmd = strings.ReplaceAll(cmd, "\\\r\n", "\\\r \n")
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
 	if err != nil {
 		return verdict{}
