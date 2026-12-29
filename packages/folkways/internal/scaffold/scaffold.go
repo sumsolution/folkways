@@ -152,9 +152,9 @@ func head(dest string) (string, error) {
 // checkRepo makes sure that git in dest will use dest's own repo. With a broken .git it would act on a repo
 // further up, and git's environment variables point it anywhere.
 func checkRepo(dest string) error {
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
+	for _, name := range []string{"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"} {
 		if os.Getenv(name) != "" {
-			return clierr.New("%s is set, so git would commit to that repo instead of %s. Unset it, then rerun.", name, dest)
+			return clierr.New("%s is set, so git could write somewhere other than the repo in %s. Unset it, then rerun.", name, dest)
 		}
 	}
 	if !lexists(filepath.Join(dest, ".git")) {
@@ -439,17 +439,22 @@ func (f savedFile) restore() error {
 	if now, err := os.ReadFile(f.path); err == nil && bytes.Equal(now, f.content) {
 		return nil
 	}
-	// Write beside it and rename, so an interrupted restore can't leave half an index.
-	tmp := f.path + ".folkways"
-	if err := os.WriteFile(tmp, f.content, 0o600); err != nil {
+	// Write a new file beside it and rename, so an interrupted restore can't leave half an index.
+	tmp, err := os.CreateTemp(filepath.Dir(f.path), filepath.Base(f.path)+".folkways-*")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, f.info.Mode().Perm()); err != nil {
+	defer os.Remove(tmp.Name()) // gone already after the rename
+	_, err = tmp.Write(f.content)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), f.info.Mode().Perm()); err != nil {
 		return err
 	}
 	// Git trusts file times older than the index's: a newer index would hide a user's edit made just before.
-	if err := os.Chtimes(tmp, f.info.ModTime(), f.info.ModTime()); err != nil {
+	if err := os.Chtimes(tmp.Name(), f.info.ModTime(), f.info.ModTime()); err != nil {
 		return err
 	}
-	return os.Rename(tmp, f.path)
+	return os.Rename(tmp.Name(), f.path)
 }

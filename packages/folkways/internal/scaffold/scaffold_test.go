@@ -308,17 +308,44 @@ func TestInitExistingInWorktree(t *testing.T) {
 	}
 }
 
-// Git's environment variables would send the commit to another repo.
+// Git's environment variables would send the commit, or its objects, to another repo.
 func TestInitRefusesGitEnvironment(t *testing.T) {
-	other := dirtyRepo(t)
-	dir := filepath.Join(t.TempDir(), "team")
-	write(t, dir, map[string]string{"notes.txt": "mine\n"})
-	before := snapshot(t, other)
-	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
-	if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err == nil || !strings.Contains(err.Error(), "GIT_DIR is set") {
-		t.Errorf("err = %v", err)
+	for name, value := range map[string]string{"GIT_DIR": ".git", "GIT_COMMON_DIR": ".git", "GIT_OBJECT_DIRECTORY": ".git/objects"} {
+		t.Run(name, func(t *testing.T) {
+			other, dir := dirtyRepo(t), dirtyRepo(t)
+			before, beforeOther := snapshot(t, dir), snapshot(t, other)
+			t.Setenv(name, filepath.Join(other, value))
+			if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err == nil || !strings.Contains(err.Error(), name+" is set") {
+				t.Errorf("err = %v", err)
+			}
+			checkSame(t, before, snapshot(t, dir))
+			checkSame(t, beforeOther, snapshot(t, other))
+		})
 	}
-	checkSame(t, before, snapshot(t, other))
+}
+
+// Putting the index back must not write over a file that happens to sit beside it, or through a link there.
+func TestInitExistingRestoreKeepsFilesBesideTheIndex(t *testing.T) {
+	dir := dirtyRepo(t)
+	outside := filepath.Join(t.TempDir(), "precious.txt")
+	if err := os.WriteFile(outside, []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, map[string]string{
+		".git/hooks/commit-msg":        "#!/bin/sh\nexit 1\n",
+		".git/COMMIT_EDITMSG.folkways": "mine\n",
+	})
+	if err := os.Symlink(outside, filepath.Join(dir, ".git/index.folkways")); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, dir)
+	if _, err := Init(dir, bundle.Embedded("1.2.3"), Options{Existing: true}); err == nil {
+		t.Fatal("Init succeeded with a failing hook")
+	}
+	checkSame(t, before, snapshot(t, dir))
+	if got, _ := os.ReadFile(outside); string(got) != "mine\n" {
+		t.Errorf("init wrote through the link: %d bytes", len(got))
+	}
 }
 
 // In a cone-mode sparse checkout git add stages the top-level files, then fails on the rest.
