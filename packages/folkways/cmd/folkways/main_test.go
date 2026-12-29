@@ -95,7 +95,7 @@ func TestNoPackageLevelWork(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "npm" || d.Name() == "bin" || d.Name() == "testdata") {
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "bin" || d.Name() == "testdata") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

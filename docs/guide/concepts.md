@@ -36,8 +36,8 @@ worktrees of the project repos. A solo repo is the team layout with one layer re
 `people/<handle>/` in a team repo lives at the repo root (`work/`, `inbox/`). There's no handle, no `efforts/`
 and nothing to promote. Skills call that folder the **personal root**.
 
-A repo is set up when it has a `folkways.yaml`. Without one, the hooks stay quiet: the first session
-points to the brain repo and offers `setup` once, and after that they say nothing.
+A repo is set up when it has a `folkways.yaml`. Without one, the hooks do nothing, apart from pointing
+to the brain repo and `setup` once.
 
 ## Knowledge, state, efforts, people
 

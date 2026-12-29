@@ -104,7 +104,8 @@ format, review gate, which hooks to turn off. It writes `folkways.yaml` with `mo
 
 Or by hand: in `folkways.yaml`, set `mode: solo` and delete `team` and `members`; put
 `projects_dir: /Users/alex/projects` (an absolute path) in `.local/me.yaml`.
-Delete `people/` and `efforts/` if you like.
+Replace the team text in `AGENTS.md` (keep its `@.folkways/instructions.md` line) and `README.md`, and delete
+`people/` and `efforts/` if you like.
 
 From then on, start sessions in the brain repo; code changes happen in worktrees of your projects. Folders such as
 `work/` and `inbox/` appear when a skill first needs them.

@@ -12,8 +12,8 @@ repo-specific lives in `folkways.yaml`, `overlays/` and team skills, never in fr
 
 ## Config
 
-- `folkways.yaml`: missing in a new repo; after `folkways init` the scaffold's example
-  values show every field, and this skill replaces them.
+- `folkways.yaml`: after `folkways init` the scaffold's example values show every field, and this skill
+  replaces them. Missing: folkways isn't set up here.
 - `.local/me.yaml`: `handle` (the lead may not have one yet; carry on without it).
 
 The session-start hook puts these values in the session context; read `folkways.yaml` and `.local/me.yaml` only if they aren't there.
@@ -22,8 +22,8 @@ The session-start hook puts these values in the session context; read `folkways.
 
 0. **Solo or team?** Ask first; it decides the rest. Solo: one person's brain repo, no handle and no
    `people/`. Team: the repo `folkways init` scaffolded; if this isn't one, say to run
-   `folkways init <dir>` and start `setup` there. An existing `folkways.yaml` already has a
-   `mode`; confirm it instead of asking. Then follow [Solo](#solo) or the steps below.
+   `folkways init <dir>` and start `setup` there. A `folkways.yaml` someone has filled in already has a
+   `mode`; confirm it instead of asking. The scaffold's `mode: team` is only an example, so ask. Then follow [Solo](#solo) or the steps below.
 1. **Interview in small clusters,** one topic per turn, per [Interview](#interview). Offer the
    scaffold's value as the default. Prefer links and exact names over descriptions.
 2. **Verify what you can** as you go: repo URLs clone (`git ls-remote`), the tracker project key exists,
@@ -60,9 +60,10 @@ The session-start hook puts these values in the session context; read `folkways.
    expanded). In a solo repo too, `projects_dir` is required: worktrees and the clone guard depend on it.
 4. **Show the files** in full and write them on approval, in the brain repo folder from step 1 (the
    session's folder only if that's the one picked): `folkways.yaml` with `mode: solo` and no `team` or
-   `members`, and `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`). Offer to delete the
-   scaffold's `people/` and `efforts/`, which a solo repo doesn't use. Create nothing else; folders appear
-   on first use.
+   `members`, and `.local/me.yaml` with `projects_dir` (and `tool` if not `claude`). Replace the
+   scaffold's team text in `AGENTS.md` (keep its `@.folkways/instructions.md` line) and `README.md`, and
+   offer to delete `people/` and `efforts/`, which a solo repo doesn't use. Create nothing else; folders
+   appear on first use.
 5. **Commit those changes on approval** (`.local/` is ignored) with `git -C <brain repo>`. Tell the user to
    start sessions from the brain repo from now on; the hooks follow `folkways.yaml` from the next
    session there. Solo needs no `onboard`.

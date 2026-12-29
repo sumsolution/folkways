@@ -26,7 +26,7 @@ The session-start hook puts these values in the session context; read `folkways.
    (default `docs/**`; git-guard checks this). If there is none, run
    `folkways review --repo <worktree> --effort <effort>` from the team repo root and
    wait for it. This holds for every trigger setting; the trigger only decides when the review runs
-   on its own. In a solo repo there's no CLI: run the `review` skill in a fresh subagent given only the
+   on its own. In a solo repo, instead run the `review` skill in a fresh subagent given only the
    repo, branch, base and HEAD SHA.
 3. **Act on the review.** Blocking findings get fixed (then commit, re-review) or the user explicitly
    defers them; deferred ones go in the PR description. Don't open a PR over an unaddressed blocking
