@@ -137,8 +137,8 @@ change them here and in the fixtures together.
   relative path starts at the current directory, as in git. These pass unchecked: a missing or unreadable file,
   stdin (`-`, `/dev/...`), anything but a regular file, a path that isn't known, and a file whose name appears
   earlier on the command line (`cat > msg.txt <<'EOF' ...`): the hook runs before the line, so the file may still
-  hold an old message. Lines starting with `#` count, as git keeps them with `-F`, except with `-e` or
-  `--cleanup=strip` (`commit.cleanup` in git config isn't read).
+  hold an old message. Lines starting with `#` count, as git keeps them with `-F`, except with `--cleanup=strip`,
+  or with `-e` and no other `--cleanup` mode (`commit.cleanup` in git config isn't read).
 - A deny message shows only the subject, cut at 100 characters.
 - git-guard catches agent mistakes, not a determined bypass: `bash -c`, `eval`, aliases and scripts are out of scope.
 

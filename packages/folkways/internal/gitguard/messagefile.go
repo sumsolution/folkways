@@ -14,19 +14,25 @@ const maxMessage = 64 << 10
 // earlier is the literal text of the line before the commit: the hook runs before the line does, so a file named
 // there may not hold its final message yet. ok is false for such a file, for stdin and for one that can't be read.
 func readMessage(file string, cur cwd, earlier []string) (msg string, ok bool) {
-	path := cur.cd(file)
-	if file == "" || file == "-" || !path.known || strings.HasPrefix(path.dir, "/dev/") {
+	path := file
+	if !filepath.IsAbs(file) {
+		if file == "" || file == "-" || !cur.known {
+			return "", false
+		}
+		path = cur.dir + "/" + file // not filepath.Join: after a symlink, `..` is the parent of its target
+	}
+	if strings.HasPrefix(filepath.Clean(path), "/dev/") {
 		return "", false
 	}
 	for _, text := range earlier {
-		if strings.Contains(text, filepath.Base(path.dir)) {
+		if strings.Contains(text, filepath.Base(path)) {
 			return "", false
 		}
 	}
-	if info, err := os.Stat(path.dir); err != nil || !info.Mode().IsRegular() { // opening a named pipe would hang
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() { // opening a named pipe would hang
 		return "", false
 	}
-	f, err := os.Open(path.dir)
+	f, err := os.Open(path)
 	if err != nil {
 		return "", false
 	}
@@ -35,18 +41,10 @@ func readMessage(file string, cur cwd, earlier []string) (msg string, ok bool) {
 	return string(b), err == nil
 }
 
-// dropsComments reports whether git removes `#` lines from the message file of `git commit args...`. By default it
-// keeps them, unless an editor opens. commit.cleanup in git config isn't checked.
-func dropsComments(args []arg) bool {
-	for i, a := range args {
-		switch a.val {
-		case "-e", "--edit", "--cleanup=strip":
-			return true
-		case "--cleanup":
-			return i+1 < len(args) && args[i+1].val == "strip"
-		}
-	}
-	return false
+// dropsComments reports whether git removes `#` lines from the message file: with --cleanup=strip, or by default
+// when an editor opens. Otherwise it keeps them. commit.cleanup in git config isn't checked.
+func (c commitArgs) dropsComments() bool {
+	return c.cleanup == "strip" || c.edit && (c.cleanup == "" || c.cleanup == "default")
 }
 
 // withoutComments returns msg without its `#` lines.

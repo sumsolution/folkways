@@ -24,6 +24,7 @@ func messageFiles(t *testing.T) string {
 		"comment.txt":  "# a comment\nfix: x\n",
 		"long.txt":     strings.Repeat("é", 5000),
 		"-":            "bad message\n",
+		"-e":           "# a comment\nfix: x\n",
 		"sub/msg.txt":  "fix: in sub\n",
 		"sub/only.txt": "bad message\n",
 	} {
@@ -74,6 +75,11 @@ func TestCommitMessageFile(t *testing.T) {
 		{"unknown variable", `git commit -F "$F"`, dir, ""},
 		{"attached unknown variable", `git commit -F"$F"`, dir, ""},
 		{"unknown variable after a file", `git commit -F msg.txt -F "$F"`, dir, ""},
+		{"unknown variable in --file= after a file", `git commit -F msg.txt --file="$F"`, dir, ""},
+		{"unknown variable in -F after a file", `git commit -F msg.txt -F"$F"`, dir, ""},
+		{"unknown variable in a cluster after a file", `git commit -F msg.txt -aF"$F"`, dir, ""},
+		{"file after an unknown variable", `git commit --file="$F" -F msg.txt`, dir, bad},
+		{"other option with an unknown variable", `git commit -F msg.txt --author="$A" -S"$K"`, dir, bad},
 		{"process substitution", "git commit -F <(echo bad)", dir, ""},
 		{"no operand", "git commit -F", dir, ""},
 
@@ -83,6 +89,14 @@ func TestCommitMessageFile(t *testing.T) {
 		{"comment, --cleanup strip", "git commit --cleanup strip -F comment.txt", dir, ""},
 		{"comment, --cleanup=whitespace", "git commit --cleanup=whitespace -F comment.txt", dir, `"# a comment"`},
 		{"comment, -e", "git commit -e -F comment.txt", dir, ""},
+		{"comment, -e in a cluster", "git commit -aeF comment.txt", dir, ""},
+		{"comment, --edit --no-edit", "git commit --edit --no-edit -F comment.txt", dir, `"# a comment"`},
+		{"comment, -e and whitespace", "git commit -e --cleanup=whitespace -F comment.txt", dir, `"# a comment"`},
+		{"comment, -e and default", "git commit -e --cleanup=default -F comment.txt", dir, ""},
+		{"comment, last cleanup wins", "git commit --cleanup=strip --cleanup=whitespace -F comment.txt", dir, `"# a comment"`},
+		{"comment, last cleanup wins: strip", "git commit --cleanup whitespace --cleanup strip -F comment.txt", dir, ""},
+		{"comment, file named -e", "git commit -F comment.txt -F -e", dir, `"# a comment"`},
+		{"comment, -e after --", "git commit -F comment.txt -- -e", dir, `"# a comment"`},
 	})
 }
 
@@ -117,6 +131,25 @@ func TestCommitMessageFileDenyIsShort(t *testing.T) {
 	if got == "" || strings.Count(got, "é") > 100 || strings.ContainsRune(got, '\uFFFD') {
 		t.Errorf("reason %q, want a deny with a shortened subject", got)
 	}
+}
+
+// git resolves `..` in the path through the file system, so after a symlink it is the parent of its target.
+func TestCommitMessageFileThroughSymlink(t *testing.T) {
+	dir := messageFiles(t) // the top msg.txt is bad, the one in sub/ is good
+	if err := os.Symlink(filepath.Join("sub", "folder"), filepath.Join(dir, "link")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "only.txt"), []byte("fix: at the top\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const bad = "not Angular"
+	checkAll(t, env{}, []dirCase{
+		{"in the path", "git commit -F link/../msg.txt", dir, ""},
+		{"in the path: bad there", "git commit -F link/../only.txt", dir, bad},
+		{"after cd", "cd link && git commit -F ../msg.txt", dir, ""},
+		{"after cd: bad there", "cd link && git commit -F ../only.txt", dir, bad},
+		{"with -C: bad there", "git -C link commit -F ../only.txt", dir, bad},
+	})
 }
 
 // Opening a named pipe would hang the hook until something writes to it.

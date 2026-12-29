@@ -65,62 +65,90 @@ const (
 	shortOptionalAfter = "Su"
 )
 
-// commitMessage returns the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>, else the
-// last file given by -F <file>, -F<file>, --file <file> or --file=<file>. A short-option cluster is read left to
-// right: an m ends it with the message, an option with an operand ends it without one. Each is not ok when there is
-// none or it is not statically known.
-func commitMessage(args []arg) (msg, file arg) {
-	next := func(i int) arg {
-		if i+1 < len(args) {
-			return args[i+1]
-		}
-		return arg{}
-	}
+// commitArgs is what the message check needs from the arguments of a `git commit`.
+type commitArgs struct {
+	msg     arg    // the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>
+	file    arg    // without one, the last file given by -F <file>, -F<file>, --file <file> or --file=<file>
+	edit    bool   // -e or --edit, unless --no-edit comes later
+	cleanup string // the last --cleanup mode
+}
+
+// parseCommit reads the arguments of a `git commit`. A short-option cluster is read left to right: an m ends it
+// with the message, an option with an operand ends it without one. msg and file are not ok when there is none or
+// it is not statically known.
+func parseCommit(args []arg) commitArgs {
+	var c commitArgs
 	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if !a.ok {
+		if !args[i].ok {
+			if attachesFile(literalPrefix(args[i].w)) {
+				c.file = arg{}
+			}
 			continue
 		}
-		v := a.val
+		var next arg
+		if i+1 < len(args) {
+			next = args[i+1]
+		}
+		v := args[i].val
+		name, value, _ := strings.Cut(v, "=")
+		attached := arg{val: value, ok: true}
 		switch {
 		case v == "--":
-			return arg{}, file
+			return c
 		case v == "--message":
-			return next(i), arg{}
-		case strings.HasPrefix(v, "--message="):
-			return arg{val: strings.TrimPrefix(v, "--message="), ok: true}, arg{}
+			return commitArgs{msg: next}
+		case name == "--message":
+			return commitArgs{msg: attached}
 		case v == "--file":
-			file = next(i)
+			c.file = next
 			i++
-		case strings.HasPrefix(v, "--file="):
-			file = arg{val: strings.TrimPrefix(v, "--file="), ok: true}
+		case name == "--file":
+			c.file = attached
+		case v == "--cleanup":
+			c.cleanup = next.val
+			i++
+		case name == "--cleanup":
+			c.cleanup = value
+		case v == "--edit" || v == "--no-edit":
+			c.edit = v == "--edit"
 		case strings.HasPrefix(v, "-") && !strings.HasPrefix(v, "--"):
 		cluster:
 			for k := 1; k < len(v); k++ {
-				c := v[k]
-				switch {
-				case c == 'm':
+				switch o := v[k]; {
+				case o == 'e':
+					c.edit = true
+				case o == 'm':
 					if k+1 < len(v) {
-						return arg{val: v[k+1:], ok: true}, arg{}
+						return commitArgs{msg: arg{val: v[k+1:], ok: true}}
 					}
-					return next(i), arg{}
-				case strings.IndexByte(shortWithOperand, c) >= 0:
+					return commitArgs{msg: next}
+				case strings.IndexByte(shortWithOperand, o) >= 0:
 					operand := arg{val: v[k+1:], ok: true}
 					if operand.val == "" {
-						operand = next(i)
+						operand = next
 						i++
 					}
-					if c == 'F' {
-						file = operand
+					if o == 'F' {
+						c.file = operand
 					}
 					break cluster
-				case strings.IndexByte(shortOptionalAfter, c) >= 0:
+				case strings.IndexByte(shortOptionalAfter, o) >= 0:
 					break cluster
 				}
 			}
 		}
 	}
-	return arg{}, file
+	return c
+}
+
+// attachesFile reports whether a word that starts with prefix and goes on with an unknown value names a message
+// file: `--file="$F"`, `-F"$F"` or `-aF"$F"`.
+func attachesFile(prefix string) bool {
+	if strings.HasPrefix(prefix, "--") || !strings.HasPrefix(prefix, "-") {
+		return strings.HasPrefix(prefix, "--file=")
+	}
+	i := strings.IndexAny(prefix, "m"+shortWithOperand+shortOptionalAfter)
+	return i > 0 && prefix[i] == 'F'
 }
 
 // subjectOf returns the first non-empty line of a message.
@@ -156,10 +184,11 @@ func checkCommit(args []arg, cur cwd, earlier []string, cfg team.Config) string 
 	if convention == "none" {
 		return ""
 	}
-	msg, file := commitMessage(args)
-	if file.ok {
-		msg.val, msg.ok = readMessage(file.val, cur, earlier)
-		if dropsComments(args) {
+	c := parseCommit(args)
+	msg := c.msg
+	if c.file.ok {
+		msg.val, msg.ok = readMessage(c.file.val, cur, earlier)
+		if c.dropsComments() {
 			msg.val = withoutComments(msg.val)
 		}
 	}
