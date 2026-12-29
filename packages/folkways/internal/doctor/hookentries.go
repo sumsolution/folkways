@@ -95,7 +95,8 @@ func folkwaysHook(command, team, home string) (program, name string, ok bool) {
 		}
 		words = append(words, s)
 	}
-	if len(words) == 0 {
+	// The shell would expand a glob or brace, and an unresolved ~ isn't a folder in the repo.
+	if len(words) == 0 || strings.HasPrefix(words[0], "~") || strings.ContainsAny(words[0], "*?[{") {
 		return "", "", false
 	}
 	args := words[1:]
