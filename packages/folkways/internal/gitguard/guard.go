@@ -65,10 +65,17 @@ const (
 	shortOptionalAfter = "Su"
 )
 
-// commitMessage returns the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>.
-// A short-option cluster is read left to right: an m ends it with the message, an option with an operand
-// ends it without one. ok is false when there is none or it is not statically known.
-func commitMessage(args []arg) (string, bool) {
+// commitMessage returns the first message given by -m, -am, -m<msg>, --message <msg> or --message=<msg>, else the
+// last file given by -F <file>, -F<file>, --file <file> or --file=<file>. A short-option cluster is read left to
+// right: an m ends it with the message, an option with an operand ends it without one. Each is not ok when there is
+// none or it is not statically known.
+func commitMessage(args []arg) (msg, file arg) {
+	next := func(i int) arg {
+		if i+1 < len(args) {
+			return args[i+1]
+		}
+		return arg{}
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !a.ok {
@@ -77,14 +84,16 @@ func commitMessage(args []arg) (string, bool) {
 		v := a.val
 		switch {
 		case v == "--":
-			return "", false
+			return arg{}, file
 		case v == "--message":
-			if i+1 >= len(args) {
-				return "", false
-			}
-			return args[i+1].val, args[i+1].ok
+			return next(i), arg{}
 		case strings.HasPrefix(v, "--message="):
-			return strings.TrimPrefix(v, "--message="), true
+			return arg{val: strings.TrimPrefix(v, "--message="), ok: true}, arg{}
+		case v == "--file":
+			file = next(i)
+			i++
+		case strings.HasPrefix(v, "--file="):
+			file = arg{val: strings.TrimPrefix(v, "--file="), ok: true}
 		case strings.HasPrefix(v, "-") && !strings.HasPrefix(v, "--"):
 		cluster:
 			for k := 1; k < len(v); k++ {
@@ -92,15 +101,17 @@ func commitMessage(args []arg) (string, bool) {
 				switch {
 				case c == 'm':
 					if k+1 < len(v) {
-						return v[k+1:], true
+						return arg{val: v[k+1:], ok: true}, arg{}
 					}
-					if i+1 >= len(args) {
-						return "", false
-					}
-					return args[i+1].val, args[i+1].ok
+					return next(i), arg{}
 				case strings.IndexByte(shortWithOperand, c) >= 0:
-					if k+1 == len(v) {
-						i++ // the operand is the next word
+					operand := arg{val: v[k+1:], ok: true}
+					if operand.val == "" {
+						operand = next(i)
+						i++
+					}
+					if c == 'F' {
+						file = operand
 					}
 					break cluster
 				case strings.IndexByte(shortOptionalAfter, c) >= 0:
@@ -109,7 +120,7 @@ func commitMessage(args []arg) (string, bool) {
 			}
 		}
 	}
-	return "", false
+	return arg{}, file
 }
 
 // subjectOf returns the first non-empty line of a message.
@@ -130,21 +141,38 @@ func personalHint(cfg team.Config) string {
 	return "people/<handle>"
 }
 
-func checkCommit(args []arg, cfg team.Config) string {
-	msg, ok := commitMessage(args)
-	if !ok {
+// shorten cuts a subject for a deny message: the first line of a file can be the whole file.
+func shorten(subject string) string {
+	const limit = 100
+	if r := []rune(subject); len(r) > limit {
+		return string(r[:limit-3]) + "..."
+	}
+	return subject
+}
+
+// checkCommit checks the message of `git commit args...` run in cur; earlier is the literal text before it on the line.
+func checkCommit(args []arg, cur cwd, earlier []string, cfg team.Config) string {
+	convention := cfg.Team.Git.CommitConvention
+	if convention == "none" {
 		return ""
 	}
-	subject := subjectOf(msg)
-	switch cfg.Team.Git.CommitConvention {
-	case "none":
+	msg, file := commitMessage(args)
+	if file.ok {
+		msg.val, msg.ok = readMessage(file.val, cur, earlier)
+		if dropsComments(args) {
+			msg.val = withoutComments(msg.val)
+		}
+	}
+	if !msg.ok {
 		return ""
-	case "pattern":
+	}
+	subject := subjectOf(msg.val)
+	if convention == "pattern" {
 		return checkPattern(subject, cfg.Team.Git.CommitPattern)
 	}
 	m := header.FindStringSubmatch(subject)
 	if m == nil {
-		return fmt.Sprintf("Commit message is not Angular \"type(scope): subject\": \"%s\".", subject)
+		return fmt.Sprintf("Commit message is not Angular \"type(scope): subject\": \"%s\".", shorten(subject))
 	}
 	scopes := cfg.Team.Git.Scopes
 	if len(scopes) == 0 {
@@ -167,7 +195,7 @@ func checkPattern(subject, pattern string) string {
 	if pattern == "" || err != nil || re.MatchString(subject) {
 		return ""
 	}
-	return fmt.Sprintf("Commit subject doesn't match folkways.yaml git.commit_pattern (%s): \"%s\".", pattern, subject)
+	return fmt.Sprintf("Commit subject doesn't match folkways.yaml git.commit_pattern (%s): \"%s\".", pattern, shorten(subject))
 }
 
 func gitOut(dir string, args ...string) (string, error) {

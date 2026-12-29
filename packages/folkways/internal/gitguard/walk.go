@@ -21,6 +21,7 @@ var unknown = cwd{}
 // walker walks the simple commands of a parsed command line in source order and records the first deny reason.
 type walker struct {
 	cfg    team.Config
+	text   []string // the literal text walked so far
 	res    resolver
 	reason string
 	ask    string // the first ask reason; a deny anywhere wins
@@ -99,6 +100,10 @@ func (w *walker) inner(n syntax.Node, cur cwd) cwd {
 		case *syntax.ProcSubst:
 			w.res.scope(func() { w.list(x.Stmts, cur, true) })
 			return false
+		case *syntax.Lit:
+			w.text = append(w.text, x.Value)
+		case *syntax.SglQuoted:
+			w.text = append(w.text, x.Value)
 		case *syntax.Redirect: // `{W}>file` sets W to the fd number
 			if x.N != nil && strings.HasPrefix(x.N.Value, "{") {
 				w.res.unset(strings.Trim(x.N.Value, "{}"))
@@ -136,6 +141,7 @@ func (w *walker) inner(n syntax.Node, cur cwd) cwd {
 // call walks one simple command: its substitutions, then cd and git themselves. A top-level
 // assignment statement records each plain `NAME=value` whose value resolves.
 func (w *walker) call(c *syntax.CallExpr, cur cwd, top bool) cwd {
+	earlier := w.text // before this command's own words
 	record := top && len(c.Args) == 0
 	for _, a := range c.Assigns {
 		w.inner(a, cur)
@@ -170,7 +176,7 @@ func (w *walker) call(c *syntax.CallExpr, cur cwd, top bool) cwd {
 		w.cds++
 		return unknown
 	case "git":
-		v := w.git(c.Args[1:], c.Assigns, cur)
+		v := w.git(c.Args[1:], c.Assigns, cur, earlier)
 		w.reason = v.deny
 		if w.ask == "" {
 			w.ask = v.ask
@@ -283,10 +289,11 @@ var gitFlag = map[string]bool{"-p": true, "-P": true, "--paginate": true, "--no-
 // Git global options whose operand may be the next word. They move the repo, so the directory becomes unknown.
 var gitOptWithArg = map[string]bool{"--git-dir": true, "--work-tree": true, "--namespace": true, "--config-env": true}
 
-// git checks one `git [global options] <sub> args...` run in cur. The commit message check always runs.
+// git checks one `git [global options] <sub> args...` run in cur; earlier is the literal text before it on the line.
+// The commit message check always runs, but a message file with a relative path is read only in a known directory.
 // The push and main-clone checks run only when the directory is known: `-C <resolvable>`, `-c` and the
 // flags above keep it known; any other global option, or a GIT_DIR/GIT_WORK_TREE prefix, makes it unknown.
-func (w *walker) git(words []*syntax.Word, assigns []*syntax.Assign, cur cwd) verdict {
+func (w *walker) git(words []*syntax.Word, assigns []*syntax.Assign, cur cwd, earlier []string) verdict {
 	args := make([]arg, len(words))
 	for i, word := range words {
 		args[i] = arg{w: word}
@@ -341,7 +348,7 @@ func (w *walker) git(words []*syntax.Word, assigns []*syntax.Assign, cur cwd) ve
 	sub, rest := args[i].val, args[i+1:]
 	switch {
 	case sub == "commit":
-		return verdict{deny: checkCommit(rest, w.cfg)}
+		return verdict{deny: checkCommit(rest, cur, earlier, w.cfg)}
 	case sub == "push" && !cur.known:
 		return unknownPush(w.cfg)
 	case !cur.known:

@@ -1,0 +1,28 @@
+{
+  "description": "The hook runs before the line, so a file named earlier on it may still hold the old message: not checked",
+  "env": {
+    "files": {
+      "msg.txt": "bad message\n\nthe body\n"
+    }
+  },
+  "steps": [
+    {
+      "payload": {
+        "session_id": "11111111-1111-4111-8111-111111111111",
+        "transcript_path": "${TRANSCRIPT}",
+        "cwd": "${TEAM}",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "cat > msg.txt <<'EOF'\nfix(auth): handle expired tokens\nEOF\ngit commit -F msg.txt",
+          "description": "Run a command"
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "stdout": null
+      }
+    }
+  ]
+}
