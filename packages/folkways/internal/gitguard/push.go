@@ -85,6 +85,45 @@ func parsePush(dir string, args []arg) pushTarget {
 	return t
 }
 
+// Push options that change nothing about which refs a push sends.
+var pushOptSameRefs = map[string]bool{"-f": true, "--force": true, "-q": true, "--quiet": true, "-v": true,
+	"--verbose": true, "-n": true, "--dry-run": true, "--porcelain": true, "--atomic": true, "--no-verify": true}
+
+// onlyDeletes reports whether `git push args...` can only delete remote refs, so no commit leaves the machine:
+// it names a remote, and every ref is a `:ref` refspec or comes with --delete. Any word or option it isn't sure
+// about makes it false, so the review gate stays on: --tags and --follow-tags send tags next to a delete, a bare
+// `:` pushes matching branches, and `:path:dst` pushes a file from the index.
+func onlyDeletes(args []arg) bool {
+	del := false
+	var pos []string
+	for _, a := range args {
+		switch v := a.val; {
+		case !a.ok || strings.ContainsAny(v, "*?[("): // the shell may turn a glob into other words
+			return false
+		case v == "-d" || v == "--delete":
+			del = true
+		case pushOptSameRefs[v]:
+		case strings.HasPrefix(v, "-"):
+			return false
+		default:
+			pos = append(pos, v)
+		}
+	}
+	if len(pos) < 2 {
+		return false
+	}
+	for _, spec := range pos[1:] {
+		ref, deletes := spec, true
+		if !del {
+			ref, deletes = strings.CutPrefix(strings.TrimPrefix(spec, "+"), ":")
+		}
+		if !deletes || ref == "" || strings.Contains(ref, ":") {
+			return false
+		}
+	}
+	return true
+}
+
 // defaultBranch is the remote's default branch: refs/remotes/<remote>/HEAD, else "master" when the remote has
 // a master and no main (a repo pushed after `git init` has no remote HEAD), else "main".
 func defaultBranch(dir, remote string) string {
@@ -134,12 +173,12 @@ func isBrain(dir string, cfg team.Config) bool {
 	return err1 == nil && err2 == nil && sameDir(a, b)
 }
 
-// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate; in the brain, no
-// knowledge/ change goes straight to the default branch unless push.knowledge is direct; then push.brain or
-// push.app decides whether to ask.
+// checkPushVerdict is the push rule set (ADR 0014): outside the brain, the review gate unless the push only
+// deletes refs; in the brain, no knowledge/ change goes straight to the default branch unless push.knowledge is
+// direct; then push.brain or push.app decides whether to ask.
 func checkPushVerdict(dir string, args []arg, cfg team.Config) verdict {
 	brain := isBrain(dir, cfg)
-	if !brain {
+	if !brain && !onlyDeletes(args) {
 		if reason := checkPush(dir, cfg); reason != "" {
 			return verdict{deny: reason}
 		}

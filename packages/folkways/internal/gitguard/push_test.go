@@ -340,3 +340,115 @@ func TestReviewSHAMustBeAHash(t *testing.T) {
 		t.Error("a review sha that is a revision expression must not count")
 	}
 }
+
+// unreviewedApp is an app repo with an unreviewed commit under review.trigger pre-push, and push.app never so
+// that only the review gate can answer.
+func unreviewedApp(t *testing.T) (pushRepos, team.Config) {
+	t.Helper()
+	r := newPushRepos(t)
+	commitFile(t, r.app, "main.go", "package main\n")
+	cfg := r.cfg()
+	cfg.Team.Review.Trigger = "pre-push"
+	cfg.Team.Push = map[string]string{"app": "never"}
+	return r, cfg
+}
+
+func TestDeleteOnlyPushSkipsTheReviewGate(t *testing.T) {
+	r, cfg := unreviewedApp(t)
+	for _, cmd := range []string{
+		"git push origin --delete old",
+		"git push origin -d old",
+		"git push -d origin old older",
+		"git push --delete origin refs/heads/old",
+		"git push origin --delete tag v1",
+		"git push origin :old",
+		"git push origin :old :refs/tags/v1",
+		"git push origin +:old",
+		"git push -q --no-verify --force origin :old",
+		"B=old; git push origin --delete $B",
+		`B=old; git push origin ":$B"`,
+		"git push origin :old && git push origin --delete older",
+	} {
+		if got := evaluate(cmd, r.app, cfg); got != (verdict{}) {
+			t.Errorf("%s: got %+v, want nothing", cmd, got)
+		}
+	}
+}
+
+func TestPushThatMaySendCommitsKeepsTheReviewGate(t *testing.T) {
+	r, cfg := unreviewedApp(t)
+	for _, cmd := range []string{
+		// a delete next to something that sends commits
+		"git push origin :old HEAD:feature",
+		"git push origin HEAD:feature :old",
+		"git push origin :old +HEAD:feature",
+		"git push origin :old feature",
+		"git push origin --delete old HEAD:feature",
+		"git push origin :old tag v1",
+		// not a delete: `:` pushes matching branches, `:path:dst` pushes a file from the index
+		"git push origin :",
+		"git push origin +:",
+		"git push origin :old :",
+		"git push origin :main.go:refs/tags/x",
+		"git push origin --delete old --no-delete",
+		"git push --delete --no-delete origin old",
+		"git push origin -- --delete old",
+		// no refspec, or the only word is the remote
+		"git push --delete",
+		"git push --delete origin",
+		"git push :old",
+		// options that send more, or that git-guard doesn't know
+		"git push --mirror origin :old",
+		"git push --all origin :old",
+		"git push --branches origin :old",
+		"git push --prune origin :old",
+		"git push --prune origin 'refs/heads/*'",
+		"git push --tags origin :old",
+		"git push --follow-tags origin :old",
+		"git push --recurse-submodules=on-demand origin :old",
+		"git push --repo=origin :old",
+		"git push --repo --delete origin old",
+		"git push -o --delete origin old",
+		"git push --push-option -d origin old",
+		"git push --receive-pack --delete origin old",
+		// words the shell can change
+		"git push origin :old $X",
+		"git push origin $X --delete old",
+		`git push origin :old "$(git branch --show-current)"`,
+		"git push origin :$X",
+		"X='old HEAD:feature'; git push origin :$X",
+		"IFS=,; X='old,--no-delete'; git push origin --delete $X",
+		"git push origin :{old,HEAD:feature}",
+		"git push origin --delete *",
+		"git push origin --delete o?d [o]ld",
+		// another push on the line
+		"git push origin :old && git push",
+		"git push origin :old; git push origin HEAD",
+		"git push origin --delete old || git push origin feature",
+		"git push origin :old & git push",
+		"git push origin :old $(git push origin HEAD)",
+	} {
+		if got := evaluate(cmd, r.app, cfg); !strings.Contains(got.deny, "no review of HEAD") {
+			t.Errorf("%s: got %+v, want the review deny", cmd, got)
+		}
+	}
+}
+
+func TestDeleteOnlyPushStillAsksForApproval(t *testing.T) {
+	r, cfg := unreviewedApp(t)
+	cfg.Team.Push = map[string]string{"app": "always"}
+	for _, cmd := range []string{"git push origin --delete old", "git push origin :old"} {
+		if got := evaluate(cmd, r.app, cfg); got.deny != "" || !strings.Contains(got.ask, "push.app is always") {
+			t.Errorf("%s: got %+v, want the push.app ask", cmd, got)
+		}
+	}
+	cfg.Team.Push = map[string]string{"app": "default-branch"}
+	for _, cmd := range []string{"git push origin --delete main", "git push origin :main", "git push origin :old :main"} {
+		if got := evaluate(cmd, r.app, cfg); got.deny != "" || got.ask == "" {
+			t.Errorf("%s: got %+v, want the default-branch ask", cmd, got)
+		}
+	}
+	if got := evaluate("git push origin --delete old", r.app, cfg); got != (verdict{}) {
+		t.Errorf("default-branch, delete of another branch: got %+v, want nothing", got)
+	}
+}

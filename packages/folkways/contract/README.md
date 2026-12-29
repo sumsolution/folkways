@@ -102,6 +102,10 @@ change them here and in the fixtures together.
   The brain repo itself is never gated: when the target repo shares the project dir's git common dir
   (the brain clone or any worktree of it; symlinks resolved, in either mode), the push passes without a
   review. Reviews are looked up in the brain clone and in each of its worktrees (`git worktree list`). A repo nested inside it has its own common dir and is still gated.
+  A push that only deletes remote refs sends no commits and needs no review: a named remote, then either refs with
+  `--delete`/`-d` or only `:ref` refspecs, and no option beyond `-f`, `-q`, `-v`, `-n`, `--porcelain`, `--atomic` and
+  `--no-verify` (long forms too). Anything else is gated, including a delete next to a normal refspec, a bare `:`,
+  `--tags`, `--mirror`, `--prune`, and a word with a glob or an unknown expansion. Push approval still applies to deletes.
 - `git push` approval ([ADR 0014](../../../docs/adr/0014-brain-pushes-without-asking.md)): `push.brain` in the brain
   repo and its worktrees, `push.app` elsewhere; `always`, `default-branch` or `never`. Defaults: `brain: never`,
   `app: always`, and `brain: always` when `mode: solo`; `.local/me.yaml` `push.brain` / `push.app` replace the team values,
