@@ -75,7 +75,8 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
    sync and `doctor` report any other value, and hooks never read it as a brain. A repo that the team repo in use
    lists in `repos[]` is gated as `app` even before its first sync, whatever files it has.
 2. **Run sync in the app repo.** `folkways sync` run in an app repo finds the team repo (rule 4) and writes the
-   same files as today plus `.folkways/repo.yaml`. The first sync names the team repo:
+   same files as today plus `.folkways/repo.yaml`; the team's overlays go in only if the repo is marked private
+   (rule 3). The first sync names the team repo:
    `folkways sync --team-repo <path>`. `repo.yaml` then records the team repo's `origin` URL and its name (the last
    part of that URL, without `.git`), so on the standard layout later syncs need no flag.
    - **The check:** whichever way the team repo was found, it has to list the app repo's `origin` URL in `repos[]`.
@@ -84,11 +85,11 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
      remote, or create one with `folkways init`). A plain `folkways sync` in a repo with neither file and no
      `FOLKWAYS_BRAIN` therefore writes nothing, which is the fix for [#81][i81].
    - **`folkways upgrade`** outside a team repo follows the same rules. Today it needs only a manifest, and would
-     sync an app repo without the team's overlays and `repo.yaml`. At the version already synced it still does
-     nothing; `sync` picks up rule changes.
-3. **Copy the team's config into `repo.yaml`.** The file is in the manifest, so local edits stop the next sync;
-   changes go in the team repo. It adds four keys, and every other key keeps its name and shape from
-   `folkways.yaml`. A public copy looks like this:
+     sync a private app repo without the team's overlays, and any app repo without `repo.yaml`. At the version
+     already synced it still does nothing; `sync` picks up rule changes.
+3. **Copy the team's config into `repo.yaml`, and the team's overlays only into private repos.** The file is in the
+   manifest, so local edits stop the next sync; changes go in the team repo. It adds `kind`, `team_repo` and, in a
+   public copy, `left_out`; every other key keeps its name and shape from `folkways.yaml`. A public copy looks like this:
 
    ```yaml
    kind: app
@@ -102,12 +103,14 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
    # and the other keys listed below
    ```
 
-   How much is copied depends on whether the app repo is private:
-   - **Marked `public: false` in its `repos[]` entry: all of `folkways.yaml`.** Skills read what their `## Config`
-     section names, and the app-repo skills together name nearly every key (all but `team` and `hooks` at
-     `2bd8838`).
-   - **Anything else: a public copy.** Sync works offline and can't see whether a repo is public, so a repo with no
-     `public` key counts as public. Its copy holds only the keys in this list:
+   One setting in the team's `folkways.yaml` decides how much an app repo gets, `private: true` in its `repos[]`
+   entry:
+   - **`private: true`: the full copy.** `repo.yaml` holds all of `folkways.yaml`, and the skills are compiled with the
+     team's overlays, as in the team repo. Skills read what their `## Config` section names, and the app-repo skills
+     together name nearly every key (all but `team` and `hooks` at `2bd8838`).
+   - **Anything else: a public copy.** Sync works offline and can't see whether a repo is public, so a repo counts as
+     public unless the value is exactly `true`. Its skills are the framework's own, without overlays, and its
+     manifest lists none. Its `repo.yaml` holds only the keys in this list:
      - `mode`, `efforts.root`, `handoff.bands`, `qa.allowed_envs`, `tracker.type`, `docs.type`
      - `git`: `commit_convention`, `commit_pattern`, `scopes`, `branch_pattern`, `merge`
      - `review`: `trigger`, `skip_paths`; `push`: `brain`, `app`, `knowledge`
@@ -119,12 +122,22 @@ Option 3: sync writes a repo file (Summer chose it over 3a, 2026-10-30). We will
      `repo.yaml`. So does any key added later, until someone adds it to this list.
 
    Either copy holds values, not comments, and HTTPS URLs lose any user name, password or token. `left_out` names
-   the known top-level keys that a public copy dropped or cut down; sync prints them, with the setting for private
-   repos (`public: false`). The gate loses nothing, because every key the hooks read is on the list. A skill that
-   needs a left-out key takes it from the team repo when that is found; otherwise it does what it does for an unset
-   key, and doesn't report it as missing.
-4. **Find the team repo.** A repo of kind `brain` is its own team repo and skips this rule. Anywhere else, use the
-   first of these that applies:
+   the known top-level keys that a public copy dropped or cut down; a full copy has no such key. Sync prints those
+   keys and the overlays it left out, with the setting for private repos (`private: true`). The gate loses nothing,
+   because every key the hooks read is on the list. A skill that needs a left-out key takes it from the team repo
+   when that is found; otherwise it does what it does for an unset key, and doesn't report it as missing.
+
+   A changed setting takes effect at the next sync, which replaces the repo's framework files as a set:
+   - **Private to public** (`private` removed): the skills are rewritten without overlays, the overlay entries leave
+     the manifest, and `repo.yaml` is cut to the list.
+   - **Public to private** (`private: true` added): the skills are compiled with the overlays, and `repo.yaml` gets the
+     full copy.
+
+   Neither needs `--force`, because the files still match the last sync. Until that sync the repo keeps what it had;
+   `doctor` reports the mismatch when the team repo is found.
+4. **Find the team repo.** A repo of kind `brain` is its own team repo and skips this rule, unless the session's team
+   repo or `FOLKWAYS_BRAIN` is a different repo that lists it in `repos[]`; then it counts as an app repo with no
+   `repo.yaml` (rule 1). Anywhere else, use the first of these that applies:
    1. `--team-repo <path>` (sync and upgrade), or the team repo the session started in, if it passes the check below
       (hooks).
    2. `FOLKWAYS_BRAIN`.
@@ -166,9 +179,10 @@ Why: the gate has to hold with no team repo on the machine, so the rules must be
 from the team repo keeps one place to edit them. The file is under `.folkways/`, which sync already owns and
 checks for edits, so it adds no new ownership rule. Naming the team repo once, on the first sync, is explicit and
 works with any folder layout; after that, finding it next to the app repo needs no setup step on most machines, and
-the env var covers the rest. A forgotten `public` key costs a skill some context, where the opposite default would
-publish people's names. (Summer chose the first-sync flag, and leaving names, handles and doc links out of public
-app repos from the start, 2026-12-29.)
+the env var covers the rest. A forgotten `private` key costs an app repo its overlays and some context, where the
+opposite default would publish people's names and the team's own text. (Summer chose the first-sync flag; leaving
+names, handles and doc links out of public app repos from the start; and one setting that marks a repo private,
+without which overlays stay out too, 2026-12-29.)
 
 Non-goals: how sync reaches app repos without a person running it (draft 0009, narrowed to delivery and
 parked); syncing app repos from the team repo, until many need updating at once; the resolver's command and
@@ -214,10 +228,11 @@ What a public app repo gets (rule 3):
 
 | # | Option | Pros | Cons | Trade-off |
 |---|---|---|---|---|
-| p | Copy everything unless `public: true` is set | No change for private repos | Forgetting the key publishes names and links, and git history keeps them | Convenient until the one time it isn't set |
-| q | Public copy unless `public: false` is set (chosen) | Works offline and on any host; forgetting the key puts no member names, handles or doc links in `repo.yaml` | Private repos need one line for the full copy; the key list needs upkeep | A missing key costs some context instead of someone's privacy |
+| p | Copy everything unless `public: true` is set | No change for private repos | Forgetting the key publishes names, links and overlay text, and git history keeps them | Convenient until the one time it isn't set |
+| q | Public copy with no overlays unless `private: true` is set (chosen) | Works offline and on any host; one setting for config and overlays; forgetting it publishes no member names, handles, doc links or overlay text | Private repos need one line for everything; agents in public repos use the framework's default skills; the key list needs upkeep | A missing key costs some context instead of someone's privacy |
 | r | Ask the host whether the repo is public | Nothing to set | Sync needs network access and a login; per-host code; the answer can change after the sync | Accurate when it works, but still needs a default for when it can't |
-| s | Public copy for every app repo | One format; no setting | Private repos with no team repo at hand lose reviewers, tracker and docs settings for no gain | Simplest, but private teams pay for a risk they don't have |
+| s | Public copy for every app repo | One format; no setting | Private repos lose the team's overlays, and reviewers, tracker and docs settings when no team repo is at hand, for no gain | Simplest, but private teams pay for a risk they don't have |
+| t | Option q, plus a separate setting or `sync` flag for overlays | A public repo could take overlays that are safe to publish | Two settings to keep in step; a flag has to be remembered on every sync, and forgetting it once strips the overlays | More control than anyone has asked for yet |
 
 ## Consequences
 
@@ -232,15 +247,17 @@ What a public app repo gets (rule 3):
   doesn't. `session-start` could warn when the found team repo's rules differ from `repo.yaml` (not decided).
 - The path given to `--team-repo` isn't stored: `repo.yaml` is committed, and a path belongs to one machine. On a
   non-standard layout, each person sets `FOLKWAYS_BRAIN` or passes the flag again.
-- A private app repo carries `members` (names, GitHub handles), `repos` and the tracker and docs URLs. If it is made
-  public later, remove `public: false` and sync first; git history still holds the old copy.
+- A private app repo carries `members` (names, GitHub handles), `repos` and the tracker and docs URLs. Before it is
+  made public, remove `private: true`, sync and merge that; git history still holds the old copy and overlay text.
 - A public app repo still names its team repo and that repo's URL, since rule 4 and the clone command need them. The
   URL gives no access to a private team repo, but it does show that one exists.
 - With no team repo on the machine, skills in a public app repo can't suggest reviewers, link tickets or search the
   team's docs and other repos.
-- Sync compiles the team's overlays into the skills it writes, in public app repos too, so what a team writes in an
-  overlay is published there. Whether sync should leave overlays out of a public copy is not decided; until it is,
-  keep names and internal links out of overlays when an app repo is public.
+- Agents in public app repos, folkways included, use the framework's default skills, even when the team repo is on
+  the machine, because skills are compiled at sync. Rules that must hold there belong in `folkways.yaml`, not in an
+  overlay ([0001][adr-0001]).
+- An overlay's data files stay in the team repo. In a private app repo the compiled skill can name such a file, and
+  a session can read it only when the team repo is found.
 - `FOLKWAYS_BRAIN` names one team repo. For someone on two teams, a session started in the other team's app repo
   runs on `repo.yaml` until it is unset; a session in either team repo is not affected.
 - An app repo not in `repos[]` can't be synced. The team adds it first, which makes `repos[]` the registry 0009
@@ -249,11 +266,11 @@ What a public app repo gets (rule 3):
 - #86 stays open until the git-guard change ships. The interim from 27 (ask instead of allow when the session dir
   has no `folkways.yaml`) is separate and small, but belongs in the hook runner, before it stops for that reason.
 - Follow-on work, build step 5 in the team repo's lifecycle-skills effort: `kind` and `repo.yaml` in `team`; sync in
-  app repos (#81), with `--team-repo` and the public copy; `upgrade` and `doctor` in app repos; git-guard re-keyed
-  (#86) together with 0015's effort-root lookup and `skip_paths` default (ticket to draft); session start. The
-  template gets `kind` and `repos[].public`. `instructions.md` and the skills accept `repo.yaml` in place of
-  `folkways.yaml` and run without `.local/me.yaml` when there is no team repo; today `start` stops in both cases.
-  Then the resolver reads `kind` (step 6).
+  app repos (#81), with `--team-repo`, the public copy, and overlays by `private`; `upgrade` and `doctor` in app
+  repos; git-guard re-keyed (#86) together with 0015's effort-root lookup and `skip_paths` default (ticket to draft);
+  session start. The template gets `kind` and `repos[].private`. `instructions.md` and the skills accept `repo.yaml`
+  in place of `folkways.yaml` and run without `.local/me.yaml` when there is no team repo; today `start` stops in
+  both cases. Then the resolver reads `kind` (step 6).
 - Revisit if app teams need to tune rules locally (option 2), if non-standard layouts make the override common, or if
   enough app repos need syncing at once to build it from the team repo.
 
@@ -270,6 +287,7 @@ What a public app repo gets (rule 3):
 
 - Beta team (when it is set up).
 
+[adr-0001]: 0001-overlay-enforcement.md
 [adr-0006]: 0006-app-repo-files.md
 [adr-0012]: 0012-cli-only.md
 [adr-0014]: 0014-brain-pushes-without-asking.md
